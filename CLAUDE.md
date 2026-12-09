@@ -1,0 +1,56 @@
+# wallet-gateway
+
+## Mode
+Personal portfolio work (interview for a Backend / Blockchain Engineer role on a self-custody wallet).
+Workflow: follow `~/.claude/skills/new-project/SOP.md` for this mode. Goal, scope and milestones: `docs/BRIEF.md`. Entities and invariants: `docs/DATA_MODEL.md`. Permissions, threats and external services: `docs/SECURITY.md`. Current slice: `PLAN.md`. The reasoning behind each module, in Chinese, with check questions: `C:\Users\ONG\interview\wallet-gateway-logic.md`.
+- Keep it simple (KISS): the most direct code that works. No layers or queues the BRIEF does not ask for.
+- The user must understand every line before the interview: before writing a module, the user answers its check questions in the logic doc; after it, walk the user through the code.
+
+## Stack
+- NestJS 11, TypeScript 5.9 (ts-jest does not support 7), PostgreSQL 17 (`pg`, plain SQL), Redis 7 (ioredis 5.11.1), viem 2, Zod 4, anvil (Foundry v1.10.1 image). Node 24.10, pnpm 10.10. Same versions as `~/evm-tx-engine`, whose CI passes with them.
+- Hosting: none. Public GitHub repository with GitHub Actions CI; demos run locally.
+
+## Common Commands
+- Install: `pnpm install`
+- Services: `docker compose up -d --wait` (the Docker daemon in WSL may need `sudo service docker start` first)
+- Typecheck: `pnpm typecheck`
+- Test: `pnpm test` (needs the services)
+- Build: `pnpm build`
+- Start: `pnpm start` (reads `.env`)
+- Migrate: automatic at startup (`migrations/README.md`)
+
+## Environments
+| | Local | CI |
+| --- | --- | --- |
+| URL | http://127.0.0.1:3000 | — |
+| Chain | anvil, chain id 31337 (port 58546); later an anvil fork of a public chain for swap quotes | anvil from docker compose |
+| Secrets from | `.env` | none needed |
+
+Ports differ from evm-tx-engine's so both can run: Postgres 55433, Redis 56380, anvil 58546.
+
+## Conventions
+- API errors: `{ "error": { "code": "SNAKE_CASE", "message": "..." } }`; the codes are listed in `src/errors.ts`. A client error (Nest `HttpException` or body-parser error with a 4xx `status` and `expose`) keeps its status and is not logged; unknown errors become a plain 500, logged with `describe()`.
+- Validation with Zod at the edge; the current user comes from the verified JWT, never from the request body.
+- Tests use a fixed clock (`CLOCK` provider) for anything that expires.
+- Logs never contain JWTs, signatures, API keys or full client errors: use `describe()` from `src/common.ts`.
+- Every external call (RPC, Redis, PostgreSQL, aggregator API) has a timeout and a message naming the cause.
+
+## Git
+- Conventional Commits (`feat(auth): …`); one slice per commit.
+- Never commit `.env*` (except `.env.example`), keys or build output.
+
+## Project Structure
+- `src/main.ts` start-up · `src/app.module.ts` wiring · `src/config.ts` env schema · `src/common.ts` helpers
+- `src/database.ts` PostgreSQL + migrations · `src/redis.ts` Redis · `src/chain.ts` read-only viem client
+- `src/errors.ts` error codes and the exception filter · `src/health.ts` GET /health
+- `test/` integration tests against real services · `migrations/` SQL
+
+## Red Lines
+- The gateway never holds a user's private key and never signs for a user. It returns unsigned transactions only.
+- A SIWE nonce is used once (consumed atomically) and bound to our domain, chain id and an expiry.
+- Any `approve` the gateway builds is for the exact amount, never unlimited. Router and spender addresses come from our config, never from an aggregator's response.
+- Identity, signatures, swaps and the agent: Plan first, test replay / concurrency / expiry / reordering, then `harness-review`.
+- README states only what a test has verified.
+
+# Mishaps and Prevention Rules
+<!-- Project-specific lessons from harness-postmortem. One rule, at most 2 sentences, with date and source. -->
