@@ -26,6 +26,11 @@ export interface Limit {
 export const AUTH_LIMIT: Limit = { bucket: "auth", limit: 20, windowMs: 60_000, by: "ip", failOpen: false };
 export const ACCOUNT_LIMIT: Limit = { bucket: "account", limit: 60, windowMs: 60_000, by: "address", failOpen: false };
 export const HEALTH_LIMIT: Limit = { bucket: "health", limit: 60, windowMs: 60_000, by: "ip", failOpen: true };
+/**
+ * Quotes and swap transactions together, per address. Our LI.FI allowance is shared by every user, so one
+ * account must not be able to use it up; and each swap build runs a simulation.
+ */
+export const SWAP_LIMIT: Limit = { bucket: "swap", limit: 20, windowMs: 60_000, by: "address", failOpen: false };
 
 const LIMIT = Symbol("rate limit");
 export const RateLimit = (limit: Limit) => SetMetadata(LIMIT, limit);

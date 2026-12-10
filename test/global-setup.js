@@ -11,7 +11,12 @@ async function clearRateLimits() {
   try {
     // The local dev server uses this Redis too: a run also resets its counters and watcher state. KEYS is
     // fine for a handful of local keys.
-    const keys = [...(await redis.keys("rate:*")), ...(await redis.keys("watcher:*")), ...(await redis.keys("transfer:*"))];
+    const keys = [
+      ...(await redis.keys("rate:*")),
+      ...(await redis.keys("watcher:*")),
+      ...(await redis.keys("transfer:*")),
+      ...(await redis.keys("lifi:*")), // a LI.FI cooldown (module C) left by an earlier run
+    ];
     if (keys.length) await redis.del(...keys);
   } finally {
     redis.disconnect();

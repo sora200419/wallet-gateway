@@ -45,7 +45,8 @@ Ports differ from evm-tx-engine's so both can run: Postgres 55433, Redis 56380, 
 - `src/errors.ts` error codes and the exception filter · `src/health.ts` GET /health
 - Module A: `src/auth.ts` SIWE + AuthGuard · `src/jwt.ts` · `src/rate-limit.ts` · `src/audit.ts`
 - Module B: `src/ws.ts` /ws (first-message JWT, heartbeat, forwarding) · `src/transfers.ts` Redis Pub/Sub and publish-once · `src/watcher.ts` leader lock and Transfer watcher · `src/account.ts` GET /account/balances
-- `contracts/TestTokens.sol` test ERC-20 source (ABI and bytecode in `test/fixtures/test-token.json`)
+- Module C: `src/swap.ts` POST /swap/quotes and /swap/quotes/:id/transactions, `checkQuote`, exact approvals · `src/lifi.ts` LI.FI client (timeout, retry, 429 cooldown) · `src/simulator.ts` anvil simulation
+- `contracts/TestTokens.sol` test ERC-20 source (ABI and bytecode in `test/fixtures/test-token.json`); `contracts/SwapTestContracts.sol` test tokens and fake router for swaps (`test/fixtures/swap-contracts.json`, solc 0.8.37)
 - `test/` integration tests against real services · `migrations/` SQL
 
 ## Red Lines

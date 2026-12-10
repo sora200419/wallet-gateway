@@ -11,8 +11,11 @@ import { Database } from "./database";
 import { ErrorFilter } from "./errors";
 import { HealthController } from "./health";
 import { Jwt } from "./jwt";
+import { Lifi } from "./lifi";
 import { RateLimitGuard } from "./rate-limit";
 import { RedisClient } from "./redis";
+import { Simulator } from "./simulator";
+import { SwapController } from "./swap";
 import { TransferBus } from "./transfers";
 import { CHAIN_READER, TransferWatcher, viemReader } from "./watcher";
 import { WsGateway } from "./ws";
@@ -44,7 +47,7 @@ export class AppModule implements OnModuleInit, OnApplicationShutdown {
   static forConfig(config: Config): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, AuthController, AccountController],
+      controllers: [HealthController, AuthController, AccountController, SwapController],
       providers: [
         { provide: CONFIG, useValue: config },
         { provide: CLOCK, useValue: systemClock },
@@ -62,6 +65,9 @@ export class AppModule implements OnModuleInit, OnApplicationShutdown {
         TransferBus,
         TransferWatcher,
         WsGateway,
+        // Module C: swap quotes (LI.FI) and their simulation. Idle unless SWAP_TOKENS is set.
+        Lifi,
+        Simulator,
       ],
     };
   }

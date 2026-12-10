@@ -3,7 +3,7 @@
 <!-- Entities, relationships, ownership and invariants. Attributes are added per slice; once a migration
      exists, `migrations/*.sql` is the only source of truth for columns. -->
 
-Schema files: `migrations/*.sql` (`001_audit_log.sql`: the audit table and its append-only trigger).
+Schema files: `migrations/*.sql` (`001_audit_log.sql`: the audit table and its append-only trigger; `002_swap_quote.sql`: checked swap quotes).
 
 ## Entities
 | Entity | What it is | Owned by | Slice |
@@ -13,7 +13,8 @@ Schema files: `migrations/*.sql` (`001_audit_log.sql`: the audit table and its a
 | Audit entry | One security-relevant event: who, when, what, result, source IP | System (append-only) | A |
 | Transfer event | An ERC-20 Transfer the watcher found, published on the Redis Pub/Sub channel `transfers` as `seen`, then `confirmed` or `removed` (`src/transfers.ts`). Not stored: Pub/Sub keeps nothing. Id: `chainId:txHash:token:n`, n = which Transfer of that token in the transaction | The sender and recipient addresses | B |
 | Watcher state | In Redis only, rebuilt from the current block if lost: `watcher:leader` (lock, 15 s), `watcher:cursor` (last block scanned, number and hash), `watcher:pending` (seen, not yet settled), `transfer:sent:*` (published marks, 24 h) | System | B |
-| Swap quote | A checked quote and the unsigned transactions handed to an account | Account | C |
+| Swap quote | A quote that passed our checks, as handed to an account: tokens, amounts, minimum, slippage, the router calldata and `valid_until`. Clients see only its random `public_id`. Kept after it expires. The approvals and transactions are built from it on request, not stored | Account (address and chain id from the JWT) | C |
+| LI.FI cooldown | In Redis only: `lifi:cooldown`, set on a 429 for LI.FI's reset time; while it exists no instance asks LI.FI | System | C |
 | Agent proposal | A swap proposed by the agent, waiting for the user to sign | Account | D |
 
 ## Relationships
@@ -31,7 +32,8 @@ erDiagram
 - An account reads only its own quotes and proposals (owner from the JWT), and receives transfer events only where its address is the sender or recipient.
 - A transfer keeps its id when a re-org moves it to another block (the id does not use the log index).
 - Each (transfer id, block hash, status) is published at most once while its "sent" mark lasts (24 h); per transfer and block, `seen` comes before `confirmed` or `removed`.
-- An approval the gateway builds never exceeds the amount of its quote.
+- An approval the gateway builds never exceeds the amount of its quote (tested), and names `SWAP_SPENDER` from config.
+- A stored quote has `0 < to_amount_min ≤ to_amount` and positive amounts (CHECK constraints); it can be built only before `valid_until`.
 
 ## Ownership and access
 See the role and permission table in `docs/SECURITY.md`.

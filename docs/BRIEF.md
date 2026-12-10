@@ -1,13 +1,13 @@
 # Brief: wallet-gateway
 
 ## Goal
-A small backend for a self-custody (non-custodial) EVM wallet: it authenticates users by signature, pushes live transfer updates, and returns swap and cross-chain quotes as unsigned transactions that have passed safety checks. The user's key never reaches the server. It complements `evm-tx-engine`, which is the custodial opposite (the server holds the key and signs).
+A small backend for a self-custody (non-custodial) EVM wallet: it authenticates users by signature, pushes live transfer updates, and returns swap quotes (same chain; cross-chain was cut) as unsigned transactions that have passed safety checks. The user's key never reaches the server. It complements `evm-tx-engine`, which is the custodial opposite (the server holds the key and signs).
 
 ## Who uses or judges it
 The interviewers for the Backend / Blockchain Engineer role at COINYEX / TUX WALLET (a self-custody Web3 wallet).
 
 ## Deadline
-Interview on 2026-12-11 (Friday) at 19:00, Malaysia time (UTC+8). Feature freeze at 12:00 the same day.
+Interview on 2026-12-12 (Saturday) at 19:00, Malaysia time (UTC+8). Feature freeze at 12:00 the same day.
 
 ## Core user path
 1. **Sign in** (module A): get a nonce, sign a SIWE (EIP-4361) message, receive a short-lived JWT. Rate limited; audited.
@@ -36,10 +36,10 @@ Interview on 2026-12-11 (Friday) at 19:00, Malaysia time (UTC+8). Feature freeze
 | 2026-12-10 midday | B: live updates | B's tests pass |
 | 2026-12-10 afternoon | C: swap quote | C's tests pass |
 | 2026-12-10 night | D (optional), CI, README, `harness-review` | Review passes |
-| 2026-12-11 12:00 | Feature freeze | Only fixes and rehearsal after this |
-| 2026-12-11 19:00 | Interview | — |
+| 2026-12-12 12:00 | Feature freeze | Only fixes and rehearsal after this |
+| 2026-12-12 19:00 | Interview | — |
 
-If time runs short, cut from the end: D, then C's cross-chain part, then C. A and B are required.
+If time runs short, cut from the end: D, then C's cross-chain part, then C. A and B are required. (2026-12-10: C's cross-chain part is cut; same-chain C is built.)
 
 ## Deliverables
 - [ ] Public GitHub repository with README and green CI

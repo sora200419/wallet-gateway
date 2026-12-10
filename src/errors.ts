@@ -14,6 +14,11 @@ export type ErrorCode =
   | "UNSUPPORTED_MEDIA_TYPE"
   | "RATE_LIMITED"
   | "CLIENT_ERROR"
+  // Module C (swap quotes)
+  | "NO_ROUTE"
+  | "QUOTE_REJECTED"
+  | "QUOTE_EXPIRED"
+  | "SIMULATION_FAILED"
   | "UNAVAILABLE"
   | "INTERNAL";
 
@@ -23,6 +28,8 @@ export class AppError extends Error {
     readonly status: number,
     readonly code: ErrorCode,
     message: string,
+    /** Sent as the Retry-After header when set. */
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = "AppError";
@@ -68,6 +75,7 @@ export class ErrorFilter implements ExceptionFilter {
   catch(err: unknown, host: ArgumentsHost): void {
     const res = host.switchToHttp().getResponse<Response>();
     if (err instanceof AppError) {
+      if (err.retryAfterSeconds !== undefined) res.setHeader("Retry-After", String(err.retryAfterSeconds));
       res.status(err.status).json({ error: { code: err.code, message: err.message } });
       return;
     }
