@@ -10,6 +10,8 @@ export interface TcpProxy {
    * request sends, so a race between concurrent requests actually happens in a test.
    */
   delay(ms: number): void;
+  /** Cuts every open connection but keeps accepting new ones, as if the dependency restarted. */
+  cut(): void;
   /** Refuses new connections and cuts every open one, as if the dependency went away. */
   close(): Promise<void>;
 }
@@ -50,6 +52,9 @@ export async function startProxy(targetPort: number, targetHost = "127.0.0.1"): 
     },
     delay(ms: number) {
       delayMs = ms;
+    },
+    cut() {
+      for (const socket of sockets) socket.destroy();
     },
     close() {
       return new Promise<void>((resolve) => {

@@ -1,6 +1,7 @@
 import { DynamicModule, Inject, Module, OnApplicationShutdown, OnModuleInit } from "@nestjs/common";
 import { APP_FILTER, HttpAdapterHost } from "@nestjs/core";
 
+import { AccountController } from "./account";
 import { Audit } from "./audit";
 import { AuthController, AuthGuard } from "./auth";
 import { Chain } from "./chain";
@@ -12,6 +13,9 @@ import { HealthController } from "./health";
 import { Jwt } from "./jwt";
 import { RateLimitGuard } from "./rate-limit";
 import { RedisClient } from "./redis";
+import { TransferBus } from "./transfers";
+import { CHAIN_READER, TransferWatcher, viemReader } from "./watcher";
+import { WsGateway } from "./ws";
 
 /** The root module. Built from a config object so tests can pass their own. */
 @Module({})
@@ -40,7 +44,7 @@ export class AppModule implements OnModuleInit, OnApplicationShutdown {
   static forConfig(config: Config): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, AuthController],
+      controllers: [HealthController, AuthController, AccountController],
       providers: [
         { provide: CONFIG, useValue: config },
         { provide: CLOCK, useValue: systemClock },
@@ -53,6 +57,11 @@ export class AppModule implements OnModuleInit, OnApplicationShutdown {
         Audit,
         AuthGuard,
         RateLimitGuard,
+        // Module B: realtime transfers. Every instance forwards; one at a time (the lock holder) watches.
+        { provide: CHAIN_READER, useFactory: viemReader, inject: [Chain] },
+        TransferBus,
+        TransferWatcher,
+        WsGateway,
       ],
     };
   }

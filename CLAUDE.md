@@ -43,6 +43,9 @@ Ports differ from evm-tx-engine's so both can run: Postgres 55433, Redis 56380, 
 - `src/main.ts` start-up · `src/app.module.ts` wiring · `src/config.ts` env schema · `src/common.ts` helpers
 - `src/database.ts` PostgreSQL + migrations · `src/redis.ts` Redis · `src/chain.ts` read-only viem client
 - `src/errors.ts` error codes and the exception filter · `src/health.ts` GET /health
+- Module A: `src/auth.ts` SIWE + AuthGuard · `src/jwt.ts` · `src/rate-limit.ts` · `src/audit.ts`
+- Module B: `src/ws.ts` /ws (first-message JWT, heartbeat, forwarding) · `src/transfers.ts` Redis Pub/Sub and publish-once · `src/watcher.ts` leader lock and Transfer watcher · `src/account.ts` GET /account/balances
+- `contracts/TestTokens.sol` test ERC-20 source (ABI and bytecode in `test/fixtures/test-token.json`)
 - `test/` integration tests against real services · `migrations/` SQL
 
 ## Red Lines

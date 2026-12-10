@@ -33,3 +33,11 @@ Full record of each mishap in this project. The rule distilled from each one liv
 - **Verification**: `grep -rniE "every (sign-in|attempt)" src test docs README.md` has no hits; 57 tests pass; A13, A13b, A13c caught; review round 3 PASS.
 - **Rule destination**: global ledger `~/.claude/CLAUDE.md` ("Trace claims to code and fix every copy of a changed fact"), source added.
 - **Recurrences**: this is a recurrence of that global rule (PayPal F-009, F-014; oco-reactive F-006; Concordium Trusted Agents F-001; Midnight F-005). Automation proposed to the user, not built: a pre-commit check that greps README and docs for words such as "every", "all", "always" and "never" in changed lines and asks for the test that backs each.
+
+### F-005 · 2026-12-10 · Module B mutation list left out guards that README described
+- **Symptom**: Review round 1 (R1–R3): removing the leader check in `run()`, the `PX` / `PEXPIRE` in the lock script, or the `blockNumber` of the balance reads left every test green, while README said "only the holder follows the chain", "15 s expiry renewed every round" and "all read at one block".
+- **Root cause**: The mutation list was written from memory of the guards, not built by walking each README claim and each conditional / script argument in `src/` and recording a test per item. The anvil "one leads" test looked like it covered the leader check, but publish-once hides a second scanning leader.
+- **Fix**: Tests "an instance that does not hold the lock does not read the chain or publish", "the lock expires within 15 s, and every round of its holder resets that", "the snapshot reads ETH and token balances at one block"; mutations B34–B36, B45, B46.
+- **Verification**: 104 tests pass; `mutate.js B` 44 of 44 caught and restored; review round 2 PASS.
+- **Rule destination**: global ledger ("'Every X was checked' needs the list from the source", oco-reactive F-001), source to add after `harness-prune` (the ledger is at its 30-entry cap).
+- **Recurrences**: recurrence of that global rule. Prevention for module C: before running mutate.js, list README "Tested:" sentences and every `if`/guard/Lua argument in the new files, one mutation or test name per line.

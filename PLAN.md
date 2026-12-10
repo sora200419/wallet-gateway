@@ -22,8 +22,19 @@
 - [x] Mutation check for each guard (`tools/mutate.js A`): 32 of 32 caught, every file restored with a matching hash (full run in review round 3). The first run found two gaps, now closed: the domain test changed domain and URI together, so the URI check hid the domain check; and the concurrent-replay test could not tell GETDEL from GET-then-DEL against fast local Redis, so it now runs with Redis traffic delayed 40 ms each way (`delay()` in `test/tcp-proxy.ts`)
 - [x] `pnpm build`; the built server answers `/health` 200, `/auth/nonce` 200, `/auth/me` without a token 401; SIGTERM logs `shutdown complete (SIGTERM)`
 - [x] `harness-review`: PASS in round 3 (round 1: R1 README overclaimed audit coverage, R2 run steps lacked `JWT_SECRET`, R3 Retry-After asserted for one bucket only: fixed. Round 2: R1 one more copy of the claim in `src/auth.ts`, R11 a refusal whose audit write fails had no doc or test: fixed, 57 tests)
-- [ ] Commit and push, CI green (waiting for the user's go-ahead)
+- [x] Commit and push, CI green (commit 362df6d, CI run 48486438062)
 - [ ] `.env.example` still lacks `JWT_SECRET`, `SIWE_DOMAIN`, `TRUST_PROXY_HOPS` (the user chose not to change it now; README lists them)
+
+## Slice B: live transfer updates (WebSocket + Redis Pub/Sub + Transfer watcher)
+- [x] The user answered check questions 3.2 and 3.3 in their own words (2026-12-10; 3.2 needed a second try: Redis broadcasts, each gateway checks its own sockets)
+- [x] `ws@8.21.0` (the version viem already pulled into the lockfile) and `@types/ws@8.18.2`
+- [x] `/ws` with first-message JWT, auth timeout, close at token expiry, heartbeat, 8 KiB limit, 1001 on shutdown (`src/ws.ts`); Pub/Sub on its own connection, resubscribe on every ready, publish-once Lua (`src/transfers.ts`); watcher with leader lock (Lua hold and release), cursor with block hash, seen / confirmed / removed, ids that survive a re-org (`src/watcher.ts`); `GET /account/balances` snapshot (`src/account.ts`)
+- [x] Config: `WATCH_TOKENS`, `CONFIRMATIONS`, `WATCHER_POLL_MS` (≤ 5 s), `WS_AUTH_TIMEOUT_MS`, `WS_HEARTBEAT_MS`
+- [x] Tests: `test/watcher.spec.ts` (18, scripted chain + real Redis, delayed through the proxy where two instances race) and `test/realtime.spec.ts` (29: /ws, two gateway instances, Redis cut and down, anvil end to end with a real mint and a snapshot / revert re-org). Test ERC-20 copied from evm-tx-engine (`contracts/TestTokens.sol`, `test/fixtures/test-token.json`)
+- [x] `pnpm typecheck`, `pnpm test` (104 passed, exit 0), `pnpm build`
+- [x] Mutation check (`tools/mutate.js B`): 44 of 44 caught (39 in the first run, 5 added in review round 1), every file restored with a matching hash. Writing the list found four tests that could not catch their mutation, strengthened before the run: a malformed channel message lacked `from` (so it failed elsewhere), the re-included transfer kept its log index, the re-scan test did not remove the pending entry, and no test covered reading the block hash before the logs (new test: a re-org during a scan)
+- [x] `harness-review`: PASS in round 2 (round 1: R1 nothing showed that only the lock holder follows the chain, R2 lock expiry and renewal untested, R3 "read at one block" untested: tests and mutations B34–B36, B45, B46 added. R4 the ws error listener is guarded only by the suite failing on an unhandled error, not by a named test: test step added, no mutation entry. R5 SECURITY wording fixed. R6, R7 not adopted)
+- [ ] Commit and push, CI green (waiting for the user's go-ahead)
 
 ## Verification gate
 - [ ] Typecheck

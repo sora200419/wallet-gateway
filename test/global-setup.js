@@ -2,13 +2,16 @@
 const { Client } = require("pg");
 const Redis = require("ioredis");
 
-/** Rate-limit counters from an earlier run in the same minute would make this run's limits flaky. */
+/**
+ * Rate-limit counters from an earlier run in the same minute would make this run's limits flaky, and a
+ * watcher cursor, lock or "already published" mark from an earlier run would change what this run sees.
+ */
 async function clearRateLimits() {
   const redis = new Redis(process.env.REDIS_URL ?? "redis://127.0.0.1:56380", { connectTimeout: 5_000, commandTimeout: 5_000 });
   try {
-    // The local dev server uses this Redis too: a run also resets its rate-limit counters. KEYS is fine
-    // for a handful of local keys.
-    const keys = await redis.keys("rate:*");
+    // The local dev server uses this Redis too: a run also resets its counters and watcher state. KEYS is
+    // fine for a handful of local keys.
+    const keys = [...(await redis.keys("rate:*")), ...(await redis.keys("watcher:*")), ...(await redis.keys("transfer:*"))];
     if (keys.length) await redis.del(...keys);
   } finally {
     redis.disconnect();

@@ -1,3 +1,4 @@
+import { Address, getAddress, isAddress } from "viem";
 import { z } from "zod";
 
 /** A decimal integer string between min and max inclusive. */
@@ -26,7 +27,27 @@ const schema = z.object({
    * header (a client can write anything there). Set it only to the number of proxies we run ourselves.
    */
   TRUST_PROXY_HOPS: integer(0, 10).default("0"),
+  /** ERC-20 contracts whose Transfer events the watcher follows, comma-separated. Empty: no watcher. */
+  WATCH_TOKENS: z
+    .string()
+    .default("")
+    .refine((v) => tokenList(v).every((a) => isAddress(a)), "must be comma-separated 0x addresses"),
+  /** A transfer is "confirmed" once this many blocks sit on top of its block. */
+  CONFIRMATIONS: integer(1, 1000).default("12"),
+  /** How often the watcher polls the chain. At most 5 s, so the 15 s leader lock is renewed in time. */
+  WATCHER_POLL_MS: integer(50, 5_000).default("2000"),
+  /** A WebSocket that has not sent a valid token within this time is closed. */
+  WS_AUTH_TIMEOUT_MS: integer(100, 60_000).default("5000"),
+  /** Ping interval; a socket that has not answered the previous ping is dropped. */
+  WS_HEARTBEAT_MS: integer(50, 600_000).default("30000"),
 });
+
+function tokenList(v: string): string[] {
+  return v
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
 
 export interface Config {
   databaseUrl: string;
@@ -37,6 +58,11 @@ export interface Config {
   jwtSecret: string;
   siweDomain: string;
   trustProxyHops: number;
+  watchTokens: Address[];
+  confirmations: number;
+  watcherPollMs: number;
+  wsAuthTimeoutMs: number;
+  wsHeartbeatMs: number;
 }
 
 export const CONFIG = Symbol("CONFIG");
@@ -58,5 +84,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     jwtSecret: v.JWT_SECRET,
     siweDomain: v.SIWE_DOMAIN,
     trustProxyHops: Number(v.TRUST_PROXY_HOPS),
+    // Checksummed and without repeats, so "0xabc..,0xABC.." is one token.
+    watchTokens: [...new Set(tokenList(v.WATCH_TOKENS).map((a) => getAddress(a)))],
+    confirmations: Number(v.CONFIRMATIONS),
+    watcherPollMs: Number(v.WATCHER_POLL_MS),
+    wsAuthTimeoutMs: Number(v.WS_AUTH_TIMEOUT_MS),
+    wsHeartbeatMs: Number(v.WS_HEARTBEAT_MS),
   };
 }

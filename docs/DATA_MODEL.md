@@ -11,6 +11,8 @@ Schema files: `migrations/*.sql` (`001_audit_log.sql`: the audit table and its a
 | Account | A wallet address on a chain. Not a table: identified by the address in the verified JWT. | The key holder | A |
 | SIWE nonce | One-time challenge for a sign-in. In Redis with a 5-minute expiry, not in PostgreSQL. | — | A |
 | Audit entry | One security-relevant event: who, when, what, result, source IP | System (append-only) | A |
+| Transfer event | An ERC-20 Transfer the watcher found, published on the Redis Pub/Sub channel `transfers` as `seen`, then `confirmed` or `removed` (`src/transfers.ts`). Not stored: Pub/Sub keeps nothing. Id: `chainId:txHash:token:n`, n = which Transfer of that token in the transaction | The sender and recipient addresses | B |
+| Watcher state | In Redis only, rebuilt from the current block if lost: `watcher:leader` (lock, 15 s), `watcher:cursor` (last block scanned, number and hash), `watcher:pending` (seen, not yet settled), `transfer:sent:*` (published marks, 24 h) | System | B |
 | Swap quote | A checked quote and the unsigned transactions handed to an account | Account | C |
 | Agent proposal | A swap proposed by the agent, waiting for the user to sign | Account | D |
 
@@ -26,7 +28,9 @@ erDiagram
 ## Invariants (rules that must never break)
 - A SIWE nonce signs in at most once.
 - Audit entries are never updated or deleted: a trigger rejects UPDATE, DELETE and TRUNCATE on `audit_log` (tested). In production the app's database role would also get only INSERT and SELECT on it; locally it connects as the superuser.
-- An account reads only its own quotes and proposals (owner from the JWT).
+- An account reads only its own quotes and proposals (owner from the JWT), and receives transfer events only where its address is the sender or recipient.
+- A transfer keeps its id when a re-org moves it to another block (the id does not use the log index).
+- Each (transfer id, block hash, status) is published at most once while its "sent" mark lasts (24 h); per transfer and block, `seen` comes before `confirmed` or `removed`.
 - An approval the gateway builds never exceeds the amount of its quote.
 
 ## Ownership and access
