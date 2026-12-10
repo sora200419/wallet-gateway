@@ -14,6 +14,9 @@ node_modules/
 dist/
 coverage/
 
+# Written by scripts/demo-chain.mjs (addresses on the local anvil; differ per chain)
+web/public/demo-tokens.json
+
 # OS / editor
 .DS_Store
 Thumbs.db

@@ -43,10 +43,22 @@
 - [x] Config: `SWAP_TOKENS`, `SWAP_RESET_APPROVAL_TOKENS`, `SWAP_ROUTER`, `SWAP_SPENDER`, `SWAP_MAX_SLIPPAGE_BPS`, `QUOTE_TTL_MS`, `QUOTE_CACHE_MS`, `LIFI_API_URL`, `LIFI_API_KEY`, `LIFI_TIMEOUT_MS`, `SIM_RPC_URL`
 - [x] Tests (`test/swap.spec.ts`, local LI.FI stub `test/lifi-stub.ts`). Running them found two bugs, fixed: a non-integer amount gave 500 (Zod runs `.refine` after a failed regex), and a build looked the quote up by the server's chain id instead of the JWT's
 - [x] Mutation check (`tools/mutate.js C`): 91 of 91 caught, every file restored with a matching hash. The guard list (`C:\Users\ONG\interview\tools\module-c-checklist.md`) also names what is not covered. Writing it added tests (cooldown read failing or hanging and store failing, called on the LI.FI client directly; 401; the build route without a token and without Redis; another slippage not served from the cache; an allowance equal to the amount). The first run missed 4: the LI.FI stub crashed the suite when its handler threw (now a 500); the revert test is refused by the receipt check, not the revert mapping (mutation retargeted, mapping listed as not covered); one mutation did not compile; one matched 3 places
-- [x] `pnpm typecheck`, `pnpm test` (174 passed, exit 0), `pnpm build`
+- [x] `pnpm typecheck`, `pnpm test` (174 passed, exit 0; 181 after review rounds 1 and 2), `pnpm build`
 - [x] `harness-review`: PASS after 3 rounds. Round 1 (CHANGES_REQUIRED) handled: R1 a snapshot not reverted after the node failed mid-run is now reverted before the next simulation (test + C91b); R2, R3 documented (one simulation node per instance; not the chain the gateway reads); R4 a 200 that is not JSON logged by error name only (test + C22, C23); R5 a separate spender contract (`FakeSpender`, `SpenderRouter`) tells router and spender apart (test + C67–C69); R6 simulation queue capped at 10 (test + C90b, C90c); S1 https-only `LIFI_API_URL` (test + C24); S4, S5, S7 documented. Mutations: 100 of 100 caught. 179 tests pass. Round 2 (PASS) raised R7: a lost reply to `evm_revert` would have kept simulations refused until restart; now the snapshot's block hash tells a revert that ran from one that did not (2 tests + C91c, C91d)
-- [ ] Commit and push, CI green (waiting for the user's go-ahead)
+- [x] Commit and push, CI green (commits e10b61e and 0577e18, CI runs 48574634590 and 48578558381; the R7 tests make 181)
 - Cut for time: cross-chain quotes and the pending status from `/v1/status`
+
+## Slice F: web demo (RainbowKit + wagmi on anvil)
+- [x] `scripts/demo-chain.mjs` (deploy TKA, TKB, FakeRouter from anvil #9; top up #0 and #1; clear a stale watcher cursor; write `web/public/demo-tokens.json`; print the `.env` lines), run twice (second run reuses the contracts)
+- [x] `scripts/lifi-stub-server.mjs` (same answer as `quoteFor()` in `test/swap.spec.ts`); `anvil-sim` fork in compose under profile `demo`
+- [x] `web/`: Vite 8, React 19, RainbowKit 2.2.11, wagmi 2.19.5 (RainbowKit needs wagmi 2), viem 2.58.8; SIWE adapter; balances, live feed with Mine button, Send, Swap
+- [x] Gateway suite alone (gateway stopped): typecheck 0, 181 passed, build 0
+- [x] `web/`: typecheck, 67 tests, build; the built bundle has no test wallet or Mine button
+- [x] Review rounds 1 and 2 of the web demo: re-org feed state per (transfer, block), built swaps checked against the quote, expiry checked before every transaction, session-drop rules tested; round 3: PASS, then the account checked before every transaction too; every new guard removed once and caught by a named test (20 of 20)
+- [x] Run by hand in the browser (anvil test account #0): sign in, send → seen → mine → confirmed, quote, build (approve + swap + simulation), sign and send both, balances updated, expired quote → QUOTE_EXPIRED
+- [ ] Combined review of modules A–C (one reviewer, report only); `harness-review` of the web demo
+- [ ] Commit and push (waiting for the user's go-ahead)
+- [ ] The user runs it with MetaMask
 
 ## Verification gate
 - [ ] Typecheck

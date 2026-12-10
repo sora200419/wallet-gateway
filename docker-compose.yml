@@ -31,3 +31,20 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+  # Web demo only (profile "demo": tests and CI never start it). A fork of the anvil above, used as the
+  # gateway's SIM_RPC_URL, so a swap simulation's snapshot and revert never touch the chain the watcher
+  # follows. Its state is frozen when it starts: start it after scripts/demo-chain.mjs, with
+  # docker compose --profile demo up -d --force-recreate anvil-sim
+  anvil-sim:
+    profiles: ["demo"]
+    image: ghcr.io/foundry-rs/foundry:v1.10.1
+    command: ["anvil --host 0.0.0.0 --chain-id 31337 --fork-url http://anvil:8545"]
+    ports: ["127.0.0.1:58547:8545"]
+    depends_on:
+      anvil:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "cast chain-id --rpc-url http://127.0.0.1:8545"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

@@ -49,3 +49,27 @@ Full record of each mishap in this project. The rule distilled from each one liv
 - **Verification**: 181 tests pass; mutations C91b, C91c, C91d caught and restored; review round 3 PASS; CI run 48574634590 green on e10b61e.
 - **Rule destination**: global ledger `~/.claude/CLAUDE.md` ("Multi-step executors with side effects must finish on any error"), rewritten to cover failed clean-ups and retries after a lost reply; source added.
 - **Recurrences**: the untested SECURITY sentence is another recurrence of "Trace claims to code and fix every copy of a changed fact" (see F-004); the automation proposed there is still not built.
+
+### F-007 · 2026-12-11 · The web feed deduped transfer events on a different key than the gateway
+- **Symptom**: Web demo review round 1 (R1, Blocking): `web/src/feed.ts` kept one state per transfer `id`, while the gateway keeps order per (`id`, `blockHash`) and keeps the id when a re-org moves a transfer; a re-org-moved transfer showed `removed` forever, and `feed.test.ts` asserted that wrong rule. Round 2 (R9): the first fix tracked only the entry's latest block, so a late event for the old block still rolled it back.
+- **Root cause**: Missing information: the reducer was written from the event shape, not from the publisher's ordering contract (`src/ws.ts:28`, `src/watcher.ts:202-226`), and the tests encoded that assumption instead of the sequences the publisher can produce.
+- **Fix**: `FeedEntry.blocks` keeps state per block hash with the same order rules; the shown block is the best one (confirmed > seen > removed). Tests: both settle orders, removed before seen, three late-event sequences, all blocks removed.
+- **Verification**: `pnpm test` in `web/` 67 passed; guard removal caught all 5 feed guards by named tests; review round 3 PASS.
+- **Rule destination**: project ledger `CLAUDE.md` ("A client of an event stream uses the publisher's key"); global ledger is at its 30-rule limit, promote at the next harness-prune.
+- **Recurrences**: none.
+
+### F-008 · 2026-12-11 · A multi-transaction send checked its preconditions only once
+- **Symptom**: Web demo review round 2 (R10, Blocking): the swap page checked the quote's `validUntil` at the click only, then sent approve and swap in a loop; a slow approve let the swap go out after expiry, while README and SECURITY said signing stops at expiry. Round 3 (R13): the same for the wallet account (no `account` passed, so a switch mid-loop sent the swap from the new account).
+- **Root cause**: Wrong assumption: that a check made when the user clicks still holds for every later step of a sequence that waits on the chain and the wallet between steps.
+- **Fix**: `sendInOrder` in `web/src/swapView.ts` checks expiry and the connected account before each transaction; `sendTransactionAsync` gets `account: tx.from`. Fake-clock tests: approve mined past expiry → swap not sent; account switched after the approve → swap not sent. Docs scoped: a wallet prompt left open past expiry is not covered.
+- **Verification**: 67 tests pass; guard removal caught the per-transaction expiry and account checks by named tests; browser swap with both transactions included.
+- **Rule destination**: project ledger `CLAUDE.md` ("Re-check preconditions before every step of a sequence"); promote to global at the next harness-prune.
+- **Recurrences**: none.
+
+### F-009 · 2026-12-11 · A doc edit through Windows Python turned LF files into CRLF
+- **Symptom**: Replacing strings in README.md, PLAN.md, docs/SECURITY.md and the interview notes with a `python - <<EOF` heredoc on Windows (`read_text` / `write_text`) rewrote every line ending as CRLF; `git diff --stat` showed 266 insertions for a few changed lines. Converted back with `sed -i 's/\r$//'` before anything was committed.
+- **Root cause**: Did not follow an existing rule: the edit went through code in a shell heredoc instead of the Edit tool, and Windows text mode translates `\n` on write.
+- **Fix**: Line endings restored and checked (`grep -c $'\r'` = 0); the next doc edit used a script file that reads and writes bytes, run from WSL.
+- **Verification**: `git diff --stat` on the three repo docs back to the real changes; no CR in any of the four files.
+- **Rule destination**: recurrence of the global rule "No file content through the shell"; source added. Automation (a guard-hook rule on heredoc scripts that write files) proposed to the user, not built.
+- **Recurrences**: of that global rule; earlier sources PayPal F-001, oco-reactive F-004, Midnight F-003, Midnight F-004.

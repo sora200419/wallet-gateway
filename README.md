@@ -49,6 +49,28 @@ pnpm test
 
 To run the server: `cp .env.example .env`, add a `JWT_SECRET` line to `.env` (see Configuration; without it the server does not start), then `pnpm build && pnpm start`, and `curl http://127.0.0.1:3000/health`.
 
+## Web demo (local only)
+`web/` is a small browser client for the three modules: RainbowKit + wagmi + viem, served by Vite. It plays the role of the wallet app; the gateway is unchanged. Run by hand in a browser on 2026-12-11 (anvil test account #0): connect, sign in, balances, a TKA transfer shown `seen` then `confirmed` after one mined block, a swap quote, a build showing an exact-amount approve and the router swap with the simulation's result, both transactions signed and mined, balances updated, and an expired quote refused with `QUOTE_EXPIRED`. `web/` has its own unit tests (`pnpm test` in `web/`, 67 tests): the error shape and the Bearer header; the live feed's order rules, kept per (transfer, block) like the gateway, including a transfer that a re-org moves to another block (both settle orders, and late events for the old block); when a session is dropped (expiry, disconnect, account switch, chain switch); and the checks on a built swap before signing (exact approve to the configured spender, `approve(0)` shown as a reset, router, tokens, amounts, minimum, recipient, sender, chain, no ETH, the swap last), and that the quote's expiry and the wallet's account are checked again before every transaction (an approve mined past expiry, or an account switch after it, stops before the swap). It is **not** in CI.
+
+What runs where:
+- The browser only talks to Vite at `http://localhost:5173`, which forwards `/api/*` to the gateway and `/ws` to its WebSocket (the gateway has no CORS). The wallet talks to anvil directly.
+- Sign-in goes through RainbowKit's SIWE adapter: `GET /auth/nonce`, an EIP-4361 message for `localhost:5173`, the wallet signs, `POST /auth/verify`. The JWT is kept in page memory only. The page drops it on expiry, a disconnect, an account switch or a chain switch (one tested function); a 401 from the gateway or a 4401 socket close also drops it (in the code, not run by hand or in a test).
+- Swaps: `scripts/lifi-stub-server.mjs` stands in for LI.FI (real LI.FI cannot quote chain 31337) with the same answer as the tests' stub; simulations run on `anvil-sim`, a fork of the local anvil (compose profile `demo`), so a simulation's snapshot and revert never touch the chain the watcher follows. Before the wallet is asked, the page checks every built transaction against the quote again and checks the quote's `validUntil` and the wallet's account again before each transaction it asks the wallet for (the gateway's 410 only stops a late build). A wallet prompt left open past `validUntil` and then signed is not caught: the router call has no on-chain deadline, so its minimum output is the only protection then.
+- Wallets: an injected wallet (MetaMask with a network for chain 31337 at `http://127.0.0.1:58546`), or, on the dev server only, "Anvil test account #0 / #1": wagmi's mock connector, which forwards signing to anvil, which signs for its own unlocked default accounts. No key is in the code; production builds leave these out (checked in the built bundle).
+- anvil mines only when a transaction arrives, and `confirmed` needs a later block, so the dev page has a "Mine 1 block" button.
+
+Steps (in WSL, from the repo root):
+1. `docker compose up -d --wait`, then `node scripts/demo-chain.mjs`: deploys two test tokens (TKA, TKB) and the fake router from anvil's account #9 (same addresses on every fresh anvil; reused if present), gives accounts #0 and #1 1,000 of each, clears the watcher's cursor if anvil no longer has its block, writes `web/public/demo-tokens.json`, and prints the `.env` lines: `SIWE_DOMAIN=localhost:5173`, `TRUST_PROXY_HOPS=0`, `CONFIRMATIONS=1`, `WATCH_TOKENS`, `SWAP_TOKENS`, `SWAP_ROUTER`, `SWAP_SPENDER`, `SIM_RPC_URL`, `LIFI_API_URL`.
+2. `docker compose --profile demo up -d --force-recreate anvil-sim` (after step 1: the fork copies the chain as it is when it starts).
+3. `node scripts/lifi-stub-server.mjs` (port 58600), then `pnpm build && pnpm start`.
+4. `cd web && pnpm install && pnpm dev`, and open `http://localhost:5173`. Vite prints `127.0.0.1:5173`; the page moves itself to `localhost`, because SIWE is bound to `localhost:5173`.
+
+Notes:
+- Never run `pnpm test` while the demo runs: stop the gateway, the stub and Vite first. The tests use the same Redis and anvil: they delete the watcher's, rate-limit and quote keys, check the leader lock (which a running gateway holds), and snapshot and revert anvil, which erases demo transactions mined meanwhile. Afterwards, run step 1 again and restart the gateway.
+- After a swap that stopped half-way (approve mined, swap rejected or reverted), recreate the fork as in step 2 before the next swap (see Known limitations).
+- After anvil restarts (empty): run step 1 again, recreate `anvil-sim`, restart the gateway; in MetaMask, clear the account's activity (cached nonces).
+- With `SIWE_DOMAIN=localhost:5173`, sign-in from anything not on that host is refused.
+
 ## Configuration
 Copy `.env.example` to `.env`, then add:
 - `JWT_SECRET` (required): a random string of at least 32 characters, for example from `openssl rand -base64 48`. Without it the server does not start.
@@ -91,4 +113,10 @@ Copy `.env.example` to `.env`, then add:
 - An allowance larger than the amount is left as it is: the gateway does not lower allowances.
 - Simulations run one at a time on one anvil, which caps how many builds per second an instance can do. "One at a time" holds per instance only: anvil's snapshot and revert are global, so two gateway instances must not share one simulation node; each needs its own.
 - The simulation node must not be the chain the gateway reads (`SIM_RPC_URL` ≠ `RPC_URL`) outside tests. The tests (and a local run with the defaults pointed at one anvil) share it: a simulation mines blocks and reverts them, which also undoes anything else mined meanwhile, and module B's watcher may report a simulated transfer as `seen`, then `removed`. Config does not refuse equal URLs.
+- Web demo: `anvil-sim` is frozen at the moment it starts. Balances and allowances changed on the main anvil afterwards are not on it: an approve sent without its swap leaves an allowance the build then skips, and the simulation on the fork fails until `anvil-sim` is recreated. Its 1,000-token balances last for many demo swaps.
+- Web demo: `web/` is a dev tool (Vite dev server, test tokens, no CORS on the gateway), not a production client, and is not covered by CI.
+- Web demo: behind the Vite proxy every client is 127.0.0.1 (`TRUST_PROXY_HOPS=0`), so all browsers share one per-IP sign-in limit (20 a minute) and the audit log's `ip` is always 127.0.0.1.
+- Web demo: with the "Anvil test account" wallets, anvil signs for its unlocked accounts; the user's own wallet does that in MetaMask. The gateway signs nothing in either case.
+- The JWT's `chainId` is not compared with the gateway's `CHAIN_ID` on each request: a token from a gateway on another chain with the same `JWT_SECRET` would be accepted for balances and the socket. One secret per chain avoids it.
+- The simulator's "a snapshot is still open" mark is kept in memory: if the gateway dies between snapshot and revert, the simulation node keeps that state after a restart. The checks on what was paid and received still hold; recreate the node.
 - If anvil answers false to a revert while its latest block is not the snapshot's (for example after the anvil restarted, or a block was mined on it meanwhile), every later simulation fails with 503 until the gateway restarts (tested). A revert whose reply was lost (it ran, the call timed out) is recognised by the node being back at the snapshot's block, and simulations go on (tested).

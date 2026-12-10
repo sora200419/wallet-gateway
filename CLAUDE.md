@@ -48,6 +48,7 @@ Ports differ from evm-tx-engine's so both can run: Postgres 55433, Redis 56380, 
 - Module C: `src/swap.ts` POST /swap/quotes and /swap/quotes/:id/transactions, `checkQuote`, exact approvals · `src/lifi.ts` LI.FI client (timeout, retry, 429 cooldown) · `src/simulator.ts` anvil simulation
 - `contracts/TestTokens.sol` test ERC-20 source (ABI and bytecode in `test/fixtures/test-token.json`); `contracts/SwapTestContracts.sol` test tokens and fake router for swaps (`test/fixtures/swap-contracts.json`, solc 0.8.37)
 - `test/` integration tests against real services · `migrations/` SQL
+- Web demo (local only, not in CI): `web/` Vite + React + RainbowKit + wagmi 2 (own `package.json`; `pnpm dev / test / build` inside `web/`) · `scripts/demo-chain.mjs` deploys the demo tokens and router and prints the `.env` lines · `scripts/lifi-stub-server.mjs` local LI.FI stand-in · compose service `anvil-sim` (profile `demo`) is the simulation fork. Stop the gateway before `pnpm test` (shared Redis and anvil).
 
 ## Red Lines
 - The gateway never holds a user's private key and never signs for a user. It returns unsigned transactions only.
@@ -59,3 +60,5 @@ Ports differ from evm-tx-engine's so both can run: Postgres 55433, Redis 56380, 
 # Mishaps and Prevention Rules
 <!-- Project-specific lessons from harness-postmortem. One rule, at most 2 sentences, with date and source. -->
 - **[2026-12-10] One field per rejection case**: When a test checks that one of several checks refuses a request (domain, URI, chain, expiry, signature), change exactly that one field from a valid request and assert the refusal reason. Then remove only that check in a mutation run and confirm the test fails. (F-003)
+- **[2026-12-11] A client of an event stream uses the publisher's key**: When writing a consumer (UI reducer, cache) for events another component publishes, take its dedupe and ordering key from the publisher's code, not the message shape. Test every sequence the publisher can emit (repeats, late and reordered events). (F-007)
+- **[2026-12-11] Re-check preconditions before every step of a sequence**: When one click or request starts several dependent sends (approve then swap), re-check each precondition (expiry, account, state) before every step. Test a clock or state change between steps. (F-008)

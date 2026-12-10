@@ -1,0 +1,133 @@
+:root {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #e5e7eb;
+  background: #0b1020;
+  line-height: 1.45;
+}
+body {
+  margin: 0;
+}
+.page {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 24px 20px 60px;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+h2 {
+  margin: 0 0 8px;
+  font-size: 1.1rem;
+}
+main {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 16px;
+}
+section {
+  background: #121a33;
+  border: 1px solid #24304f;
+  border-radius: 12px;
+  padding: 16px;
+}
+.muted {
+  color: #9ca3af;
+}
+.small {
+  font-size: 0.85rem;
+}
+.error {
+  color: #fca5a5;
+}
+.notice {
+  background: #3b2f0b;
+  border: 1px solid #a16207;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+code {
+  font-size: 0.85rem;
+  word-break: break-all;
+}
+table {
+  border-collapse: collapse;
+  margin: 8px 0;
+}
+td {
+  padding: 2px 16px 2px 0;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+input,
+select {
+  background: #0b1020;
+  color: inherit;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font: inherit;
+}
+button {
+  background: #2563eb;
+  color: white;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font: inherit;
+  cursor: pointer;
+  margin: 4px 0;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.box {
+  border: 1px solid #24304f;
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-top: 8px;
+}
+.feed {
+  list-style: none;
+  padding: 0;
+}
+.feed li {
+  padding: 4px 0;
+  border-bottom: 1px solid #1f2a44;
+}
+.pill {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0 8px;
+  font-size: 0.8rem;
+  background: #374151;
+}
+.pill.ready,
+.pill.confirmed {
+  background: #065f46;
+}
+.pill.seen,
+.pill.connecting {
+  background: #92400e;
+}
+.pill.removed,
+.pill.closed {
+  background: #7f1d1d;
+}
