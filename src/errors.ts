@@ -14,6 +14,7 @@ export type ErrorCode =
   | "UNSUPPORTED_MEDIA_TYPE"
   | "RATE_LIMITED"
   | "CLIENT_ERROR"
+  | "UNAVAILABLE"
   | "INTERNAL";
 
 /** Thrown by our own code when the client should see a specific code and message. */

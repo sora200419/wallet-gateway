@@ -54,3 +54,4 @@ Ports differ from evm-tx-engine's so both can run: Postgres 55433, Redis 56380, 
 
 # Mishaps and Prevention Rules
 <!-- Project-specific lessons from harness-postmortem. One rule, at most 2 sentences, with date and source. -->
+- **[2026-12-10] One field per rejection case**: When a test checks that one of several checks refuses a request (domain, URI, chain, expiry, signature), change exactly that one field from a valid request and assert the refusal reason. Then remove only that check in a mutation run and confirm the test fails. (F-003)

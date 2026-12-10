@@ -28,6 +28,7 @@ async function start() {
     DATABASE_URL: `postgres://postgres@127.0.0.1:${pg.port}/gateway_test`,
     REDIS_URL: `redis://127.0.0.1:${redis.port}`,
     RPC_URL: `http://127.0.0.1:${rpc.port}`,
+    JWT_SECRET: "test-only-secret-at-least-32-characters-long",
   });
   const moduleRef = await Test.createTestingModule({ imports: [AppModule.forConfig(config)] }).compile();
   app = moduleRef.createNestApplication();

@@ -13,6 +13,7 @@ const env = {
   DATABASE_URL: process.env.TEST_DATABASE_URL ?? "postgres://postgres@127.0.0.1:55433/gateway_test",
   REDIS_URL: process.env.REDIS_URL ?? "redis://127.0.0.1:56380",
   RPC_URL: process.env.RPC_URL ?? "http://127.0.0.1:58546",
+  JWT_SECRET: "test-only-secret-at-least-32-characters-long",
 };
 // Port 1 is reserved and nothing listens there: connections are refused at once.
 const NOTHING_LISTENING = "127.0.0.1:1";

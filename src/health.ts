@@ -1,10 +1,11 @@
-import { Controller, Get, Inject, Res } from "@nestjs/common";
+import { Controller, Get, Inject, Res, UseGuards } from "@nestjs/common";
 import type { Response } from "express";
 
 import { Chain } from "./chain";
 import { describe, within } from "./common";
 import { CONFIG, Config } from "./config";
 import { Database } from "./database";
+import { HEALTH_LIMIT, RateLimit, RateLimitGuard } from "./rate-limit";
 import { RedisClient } from "./redis";
 
 const CHECK_TIMEOUT_MS = 2_000;
@@ -25,6 +26,10 @@ export class HealthController {
   ) {}
 
   @Get()
+  // Public and it touches all three dependencies, so it is limited per IP too; fail open, because
+  // with Redis down it must still answer and say so.
+  @UseGuards(RateLimitGuard)
+  @RateLimit(HEALTH_LIMIT)
   async health(@Res({ passthrough: true }) res: Response) {
     const [postgres, redis, chain] = await Promise.all([
       this.check("postgres", async () => {

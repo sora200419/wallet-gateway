@@ -14,6 +14,18 @@ const schema = z.object({
   /** The chain the RPC must be on; /health reports any other as wrong_chain. */
   CHAIN_ID: integer(1, Number.MAX_SAFE_INTEGER).default("31337"),
   PORT: integer(1, 65535).default("3000"),
+  /** Signs the JWTs. Secret: from the environment only, never in code or logs. */
+  JWT_SECRET: z.string().min(32, "must be at least 32 characters"),
+  /** The site users sign in to (host[:port]); a SIWE message for any other domain is refused. */
+  SIWE_DOMAIN: z
+    .string()
+    .regex(/^[a-zA-Z0-9.-]+(:\d{1,5})?$/, "must be host or host:port")
+    .default("localhost:3000"),
+  /**
+   * How many proxies in front of us append to X-Forwarded-For. 0: use the socket address and ignore the
+   * header (a client can write anything there). Set it only to the number of proxies we run ourselves.
+   */
+  TRUST_PROXY_HOPS: integer(0, 10).default("0"),
 });
 
 export interface Config {
@@ -22,6 +34,9 @@ export interface Config {
   rpcUrl: string;
   chainId: number;
   port: number;
+  jwtSecret: string;
+  siweDomain: string;
+  trustProxyHops: number;
 }
 
 export const CONFIG = Symbol("CONFIG");
@@ -40,5 +55,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     rpcUrl: v.RPC_URL,
     chainId: Number(v.CHAIN_ID),
     port: Number(v.PORT),
+    jwtSecret: v.JWT_SECRET,
+    siweDomain: v.SIWE_DOMAIN,
+    trustProxyHops: Number(v.TRUST_PROXY_HOPS),
   };
 }

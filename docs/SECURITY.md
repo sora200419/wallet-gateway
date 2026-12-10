@@ -19,12 +19,17 @@
 ## Threats
 | Threat | Where | Defence | Test |
 | --- | --- | --- | --- |
-| Replaying a captured sign-in signature | A | Nonce consumed atomically (`GETDEL`), 5-minute expiry | A: same signature twice, also concurrently |
-| Signature made for a phishing site used here | A | Check SIWE `domain` and `uri` against ours | A: wrong domain refused |
-| Old or other-chain signature | A | Check expiry and `chainId` | A: expired and wrong chain refused |
-| Forged or algorithm-swapped JWT | A, B | Verify with a pinned algorithm, `exp`, `iss`, `aud` | A: `alg: none`, wrong secret, expired |
-| Brute force and abuse | A, C | Redis rate limit per IP and per address; `INCR` + `EXPIRE` atomic | A: 429 past the limit |
-| Spoofed `X-Forwarded-For` | A | Trust only the proxy hop we configure | A |
+| Replaying a captured sign-in signature | A | Nonce consumed atomically (`GETDEL`), 5-minute expiry; checked after the signature, so a failed attempt does not burn it | A: same signature twice; five at once, one succeeds; nonce TTL ≤ 300 s; refused attempt keeps the nonce |
+| Signature made for a phishing site used here | A | SIWE `domain` and the host of `uri` must equal `SIWE_DOMAIN` | A: other domain, and other host in the URI only, refused |
+| Old or other-chain signature | A | Check `expirationTime`, `notBefore` (injected clock) and `chainId` | A: expired, not yet valid, other chain refused |
+| Signature by a key other than the address's | A | viem `verifyHash`, local ecrecover first (`mode: "eoa"`); contract wallets through ERC-1271 / 6492 on the RPC | A: other key refused; EOA sign-in with the RPC not answering. Contract wallets: not tested |
+| Forged or algorithm-swapped JWT | A, B | HS256 always computed by us; header must say HS256; constant-time compare; `exp`, `iss`, `aud`, `sub` checked | A: `alg: none`, RS256 header with a valid HMAC, changed payload, other secret, other iss/aud, non-address sub, expired at 15 min |
+| Stolen JWT | A | 15-minute lifetime (it cannot be revoked); only address and chain id inside | A: refused from 15 min on |
+| Brute force and abuse | A, C | Redis fixed-window limits per IP (sign-in, /health) and per address (/auth/me); count and expiry in one Lua script | A: 429 with Retry-After past each limit; per address, not per IP |
+| A client locked out for good (counter without expiry) | A | The script sets an expiry whenever the key has none | A: counter with its expiry removed gets one on the next request |
+| Spoofed `X-Forwarded-For` | A | Express `trust proxy` = `TRUST_PROXY_HOPS` (default 0: header ignored); with N hops only the hops our proxies added count | A: new XFF value per request still limited; with 1 hop, the last entry counts, not the client's |
+| Redis down during sign-in | A | Fail closed (503), except `/health`, which fails open to report it; limiter waits at most 250 ms | A: 503 for nonce, verify, /auth/me; skeleton: /health still reports |
+| Audit trail altered or skipped | A | Trigger rejects UPDATE, DELETE, TRUNCATE; no token unless the audit row was written. Successful and check-refused sign-ins are audited; 400 (malformed body), 429 and 503 (Redis or RPC unavailable) are not; a refusal whose audit write fails is still 401 and only logged | A: each statement rejected; PostgreSQL down at sign-in gives 500, no token; PostgreSQL down at a refused sign-in gives 401; refusal reasons asserted per check |
 | Reading another account's quote by id (IDOR) | C | Owner from JWT in every query | C |
 | Aggregator returns a malicious router or spender | C | Must equal addresses pinned in config | C: substituted address refused |
 | Unlimited approval drained later | C | Exact-amount approvals only | C |

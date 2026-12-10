@@ -9,3 +9,27 @@ Full record of each mishap in this project. The rule distilled from each one liv
 - **Verification**: All 9 mutations rerun: every control passes, every mutated run shows "N failed" with N ≥ 1, every file restored with a matching hash.
 - **Rule destination**: global ledger `~/.claude/CLAUDE.md` ("Regression and rejection tests must first prove they catch the bug"), rewritten to include it.
 - **Recurrences**: none (a new failure mode of that global rule's family).
+
+### F-002 · 2026-12-10 · The concurrent-replay test could not produce the race it was named after
+- **Symptom**: Mutation A02 (nonce consumed with GET then DEL instead of one GETDEL) survived: "lets only one of five identical requests sent at once sign in" still passed.
+- **Root cause**: Wrong assumption: five requests sent with `Promise.all` were assumed to overlap, but against local Redis each request finished GET and DEL in under a millisecond, before the next one reached its GET, so the test could not tell an atomic consume from a racy one.
+- **Fix**: `delay(ms)` in `test/tcp-proxy.ts` holds Redis traffic 40 ms each way; the test sends the five requests through it, so all of them read before any deletes under GET-then-DEL.
+- **Verification**: A02 run three times: control passes, mutated run fails (1 failed) each time; full `mutate.js A` 32 of 32 caught (review round 3).
+- **Rule destination**: global ledger `~/.claude/CLAUDE.md` ("Stated delivery faults get a test harness that produces them"), rewritten to cover races between concurrent requests.
+- **Recurrences**: none.
+
+### F-003 · 2026-12-10 · A rejection test changed two fields, so one check hid the other
+- **Symptom**: Mutation A03 (domain check removed) survived: the wrong-domain case also had a wrong URI host, so the URI check refused it anyway.
+- **Root cause**: Not verified: the case was written as a realistic phishing message (domain and URI both changed) and assumed to test the domain check, without checking that only that check could refuse it.
+- **Fix**: One field per case: a domain-only case and a URI-only case, each asserted with its audit reason.
+- **Verification**: A03 and A04 each caught (1 failed when mutated, control passes, file restored with a matching hash).
+- **Rule destination**: project `CLAUDE.md` ("Mishaps and Prevention Rules").
+- **Recurrences**: none.
+
+### F-004 · 2026-12-10 · README overclaimed audit coverage, and the first fix missed a copy
+- **Symptom**: Review round 1 (R1): README said every sign-in attempt is audited, but 400, 429 and 503 write no row. After narrowing README and SECURITY.md, review round 2 found the same claim in the doc comment of `src/auth.ts`, and (R11) that a refusal whose audit write fails is answered 401 with no row, undocumented and untested.
+- **Root cause**: Not verified: the claim was written from the design intent, not traced through each exit path of `verify`; the fix grepped the docs but not the source comments.
+- **Fix**: README, SECURITY.md and the `src/auth.ts` comment list exactly what is and is not audited; test "a refused sign-in stays refused (401) when its audit write fails" and mutations A13b and A13c.
+- **Verification**: `grep -rniE "every (sign-in|attempt)" src test docs README.md` has no hits; 57 tests pass; A13, A13b, A13c caught; review round 3 PASS.
+- **Rule destination**: global ledger `~/.claude/CLAUDE.md` ("Trace claims to code and fix every copy of a changed fact"), source added.
+- **Recurrences**: this is a recurrence of that global rule (PayPal F-009, F-014; oco-reactive F-006; Concordium Trusted Agents F-001; Midnight F-005). Automation proposed to the user, not built: a pre-commit check that greps README and docs for words such as "every", "all", "always" and "never" in changed lines and asks for the test that backs each.

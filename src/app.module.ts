@@ -1,17 +1,34 @@
-import { DynamicModule, Module, OnApplicationShutdown } from "@nestjs/common";
-import { APP_FILTER } from "@nestjs/core";
+import { DynamicModule, Inject, Module, OnApplicationShutdown, OnModuleInit } from "@nestjs/common";
+import { APP_FILTER, HttpAdapterHost } from "@nestjs/core";
 
+import { Audit } from "./audit";
+import { AuthController, AuthGuard } from "./auth";
 import { Chain } from "./chain";
 import { CLOCK, systemClock } from "./common";
 import { CONFIG, Config } from "./config";
 import { Database } from "./database";
 import { ErrorFilter } from "./errors";
 import { HealthController } from "./health";
+import { Jwt } from "./jwt";
+import { RateLimitGuard } from "./rate-limit";
 import { RedisClient } from "./redis";
 
 /** The root module. Built from a config object so tests can pass their own. */
 @Module({})
-export class AppModule implements OnApplicationShutdown {
+export class AppModule implements OnModuleInit, OnApplicationShutdown {
+  constructor(
+    private readonly adapterHost: HttpAdapterHost,
+    @Inject(CONFIG) private readonly config: Config,
+  ) {}
+
+  /**
+   * Express's "trust proxy": how many proxy hops of X-Forwarded-For to believe when working out req.ip
+   * (rate limits and the audit log use it). Set here so the server and the tests get the same setting.
+   */
+  onModuleInit(): void {
+    this.adapterHost.httpAdapter?.getInstance().set("trust proxy", this.config.trustProxyHops);
+  }
+
   /**
    * Nest runs the providers' shutdown hooks (PostgreSQL pool, Redis) before the module's own,
    * so this line in the log shows that a shutdown finished cleaning up.
@@ -23,7 +40,7 @@ export class AppModule implements OnApplicationShutdown {
   static forConfig(config: Config): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController],
+      controllers: [HealthController, AuthController],
       providers: [
         { provide: CONFIG, useValue: config },
         { provide: CLOCK, useValue: systemClock },
@@ -32,6 +49,10 @@ export class AppModule implements OnApplicationShutdown {
         Database,
         RedisClient,
         Chain,
+        Jwt,
+        Audit,
+        AuthGuard,
+        RateLimitGuard,
       ],
     };
   }

@@ -3,7 +3,7 @@
 <!-- Entities, relationships, ownership and invariants. Attributes are added per slice; once a migration
      exists, `migrations/*.sql` is the only source of truth for columns. -->
 
-Schema files: `migrations/*.sql` (none yet).
+Schema files: `migrations/*.sql` (`001_audit_log.sql`: the audit table and its append-only trigger).
 
 ## Entities
 | Entity | What it is | Owned by | Slice |
@@ -25,7 +25,7 @@ erDiagram
 
 ## Invariants (rules that must never break)
 - A SIWE nonce signs in at most once.
-- Audit entries are never updated or deleted (the application's database role gets INSERT and SELECT only on that table).
+- Audit entries are never updated or deleted: a trigger rejects UPDATE, DELETE and TRUNCATE on `audit_log` (tested). In production the app's database role would also get only INSERT and SELECT on it; locally it connects as the superuser.
 - An account reads only its own quotes and proposals (owner from the JWT).
 - An approval the gateway builds never exceeds the amount of its quote.
 
