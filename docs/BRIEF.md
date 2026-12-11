@@ -1,13 +1,19 @@
 # Brief: wallet-gateway
 
+> **2026-12-11: the goal changed.** The interview is over (the owner confirmed on 2026-12-11 that it had
+> already taken place, earlier than the 2026-12-12 date planned in the milestones below). This repository becomes the backend (and, in
+> `mobile/`, the app) of the owner's own product: a self-custody mobile wallet on Base, keys on the phone only.
+> The plan, its phases and the reasons are in [ROADMAP.md](ROADMAP.md). The sections below "Core user path"
+> describe the interview build as it was and stay for its history.
+
 ## Goal
-A small backend for a self-custody (non-custodial) EVM wallet: it authenticates users by signature, pushes live transfer updates, and returns swap quotes (same chain; cross-chain was cut) as unsigned transactions that have passed safety checks. The user's key never reaches the server. It complements `evm-tx-engine`, which is the custodial opposite (the server holds the key and signs).
+A self-custody (non-custodial) EVM wallet for phones. The phone creates and keeps the key and signs; the backend never holds or uses a key and is never needed to move funds (the app can go straight to an RPC). The backend adds cached reads, history, push notifications and, later, checked swap quotes returned as unsigned transactions. It complements `evm-tx-engine`, which is the custodial opposite (the server holds the key and signs).
 
 ## Who uses or judges it
-The interviewers for the Backend / Blockchain Engineer role at COINYEX / TUX WALLET (a self-custody Web3 wallet).
+First: testers in an Android closed test (Malaysia / South-East Asia, USDC and ETH on Base). Before that, it was judged by the interviewers for the Backend / Blockchain Engineer role at COINYEX / TUX WALLET.
 
 ## Deadline
-Interview on 2026-12-12 (Saturday) at 19:00, Malaysia time (UTC+8). Feature freeze at 12:00 the same day.
+No fixed date. Estimate for one developer: about 5–8 months to a closed mainnet beta (ROADMAP.md). The interview build ends at commit 153c669 (2026-12-11).
 
 ## Core user path
 1. **Sign in** (module A): get a nonce, sign a SIWE (EIP-4361) message, receive a short-lived JWT. Rate limited; audited.
@@ -22,13 +28,19 @@ Interview on 2026-12-12 (Saturday) at 19:00, Malaysia time (UTC+8). Feature free
 - [ ] C: an aggregator response whose router or spender is not ours is refused; approvals are exact; a reverting swap is refused
 - [ ] Every item above has an integration test against real PostgreSQL, Redis and anvil
 
-## Out of scope (not doing)
+## Scope now
+In and out of scope for the product: the phases and the "Not in v1" lists in [ROADMAP.md](ROADMAP.md). The
+list below is the interview build's, kept as history (the mobile app and, later, mainnet are now in scope).
+
+## Out of scope for the interview build (history)
 - A frontend or mobile app (tests and a script play the wallet)
 - Holding keys, signing or broadcasting for the user
 - Refresh tokens (explained, not built), KYC, fiat on/off-ramp, payments
 - Mainnet funds; deployment to a hosting platform
 
 ## Milestones
+The interview build's plan as written at the time; the interview itself came earlier than the last row.
+
 | Date (UTC+8) | Milestone | Done when |
 | --- | --- | --- |
 | 2026-12-09 night | Skeleton | `/health` tests pass locally; repo pushed |

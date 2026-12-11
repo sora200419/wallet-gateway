@@ -73,3 +73,11 @@ Full record of each mishap in this project. The rule distilled from each one liv
 - **Verification**: `git diff --stat` on the three repo docs back to the real changes; no CR in any of the four files.
 - **Rule destination**: recurrence of the global rule "No file content through the shell"; source added. Automation (a guard-hook rule on heredoc scripts that write files) proposed to the user, not built.
 - **Recurrences**: of that global rule; earlier sources PayPal F-001, oco-reactive F-004, Midnight F-003, Midnight F-004.
+
+### F-010 · 2026-12-11 · A bundle check was said to cover code the bundle did not contain
+- **Symptom**: Review round 2 of the `mobile/` scaffold (R9): `docs/ROADMAP.md` said mnemonic generation was checked "in the JS bundle", and the user was told the Android export bundled viem. A sourcemap search of the export found no viem, @scure or @noble module.
+- **Root cause**: Not verified: Metro bundles only what the entry imports, and `App.tsx` imports neither viem nor @scure; the claim was written from what was installed, not from what the check loaded.
+- **Fix**: ROADMAP, PLAN and `mobile/AGENTS.md` say the bundle check covers only the entry, the polyfill and quick-crypto, and that bundling viem/@scure/@noble under Metro/Hermes and native randomness are unverified (phase 1's first gate).
+- **Verification**: `grep -rni bundle` over CLAUDE.md, README.md, PLAN.md, docs, `mobile/AGENTS.md` and `mobile/src`: no remaining coverage claim; review round 3 PASS.
+- **Rule destination**: global ledger `~/.claude/CLAUDE.md` ("Trace claims to code and fix every copy of a changed fact"), rewritten to name build and bundle checks; source added.
+- **Recurrences**: of that global rule (also wallet-gateway F-004). No automation: whether a check loaded a module depends on the tool (sourcemap, coverage report), so it stays a referee check, claim by claim.

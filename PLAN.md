@@ -1,5 +1,18 @@
 # Plan: current slice
 
+> 2026-12-11: the interview build below is finished. The product plan is [docs/ROADMAP.md](docs/ROADMAP.md);
+> its phase 1 is the phone core in `mobile/`.
+
+## Phase 1, slice 0: `mobile/` scaffold
+- [x] Expo SDK 58 TypeScript template; own `package.json` and lockfile like `web/` (no root workspace, so the backend's CI install is untouched); every version exact (`mobile/.npmrc` `save-exact`)
+- [x] Packages: expo-secure-store, expo-local-authentication, expo-dev-client, react-native-quick-crypto with its peers react-native-nitro-modules and react-native-quick-base64, viem 2.58.8 (same as the backend), @scure/bip39 1.6.0 (the version viem uses, so one copy); jest-expo for tests
+- [x] `src/polyfills.ts` (quick-crypto `install()`) as the first import of `index.ts`; test `entry-order.test.ts` (reordering the imports makes it fail: checked, file restored with a matching hash); `derivation.test.ts` (anvil mnemonic → accounts #0 and #1, checksum refusals, a generated mnemonic validates)
+- [x] `app.json`: placeholder name and ids `com.sora200419.wallet.dev`; Android backup off; storage and overlay permissions blocked
+- [x] `pnpm typecheck`, `pnpm test` (4 passed), `npx expo-doctor` (20/20), Android JS bundle export (covers the entry, the polyfill and quick-crypto only; viem and @scure are not imported by the app yet, so not bundled); backend `pnpm typecheck` unaffected
+- [x] CI job `mobile` (install, typecheck, test, expo-doctor 1.21.9)
+- [ ] Not verified: a native build and running on a device (needs the Android SDK or EAS); this is phase 1's first gate in ROADMAP
+- [ ] Next slices: keys (generate, store, restore, biometric change), then send with nonce handling
+
 ## Slice 0: skeleton
 - [x] Scaffold: CLAUDE.md, docs (BRIEF, DATA_MODEL, SECURITY), PLAN, README, .gitignore, .env.example, .claude/settings.json, CI
 - [x] NestJS app: config (`src/config.ts`), PostgreSQL with migrations (`src/database.ts`), Redis (`src/redis.ts`), read-only chain client (`src/chain.ts`)
