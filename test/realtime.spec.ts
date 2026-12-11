@@ -328,6 +328,39 @@ describe("Redis Pub/Sub across gateway instances", () => {
     await publish(e);
     await waitFor(() => transfersOf(client).length === 1, 2_000, "delivery after reconnect");
   });
+
+  it("after it subscribes again, its signed-in sockets get one resync (events may have been missed); a socket not signed in gets none", async () => {
+    const proxy = await startProxy(REDIS_PORT);
+    proxies.push(proxy);
+    // A long sign-in timeout keeps the socket that never signs in open through the reconnect.
+    const [g] = await startGateways(1, { REDIS_URL: `redis://127.0.0.1:${proxy.port}`, WS_AUTH_TIMEOUT_MS: "10000" });
+    const client = await signedIn(g.ws, newAddress());
+    const anonymous = await connect(g.ws);
+    await sleep(200);
+    expect(client.messages.map((m) => m.type)).toEqual(["ready"]);
+    proxy.cut();
+    await waitFor(async () => (await subscribers()) === 0, 5_000, "the old subscription to go");
+    await waitFor(async () => (await subscribers()) === 1, 5_000, "the instance to subscribe again");
+    await waitFor(() => client.messages.some((m) => m.type === "resync"), 2_000, "resync");
+    await sleep(200);
+    expect(client.messages.map((m) => m.type)).toEqual(["ready", "resync"]);
+    expect(anonymous.isClosed()).toBe(false);
+    expect(anonymous.messages).toEqual([]);
+  });
+
+  it("an instance that started without Redis tells a socket that signed in meanwhile to resync once its first subscription is in place", async () => {
+    const proxy = await startProxy(REDIS_PORT);
+    proxies.push(proxy);
+    proxy.blackhole(); // Redis accepts connections but never answers: no subscription yet
+    const { ws } = await start({ REDIS_URL: `redis://127.0.0.1:${proxy.port}` });
+    const client = await signedIn(ws, newAddress()); // sign-in on /ws needs no Redis
+    expect(await subscribers()).toBe(0);
+    proxy.restore();
+    proxy.cut(); // the connections stuck in the black hole end; the reconnect reaches Redis
+    await waitFor(async () => (await subscribers()) === 1, 10_000, "the first subscription");
+    await waitFor(() => client.messages.some((m) => m.type === "resync"), 2_000, "resync");
+    expect(client.messages.map((m) => m.type)).toEqual(["ready", "resync"]);
+  });
 });
 
 describe("watcher end to end on anvil", () => {
@@ -417,6 +450,25 @@ describe("watcher end to end on anvil", () => {
     await waitFor(() => transfersOf(client).length >= 2, 5_000, "seen and confirmed");
     await sleep(500);
     expect(transfersOf(client).map((m) => m.status)).toEqual(["seen", "confirmed"]);
+  });
+
+  it("after a re-org a transfer whose block was replaced is removed at once, not CONFIRMATIONS blocks later; one still on the chain stays pending", async () => {
+    const [g] = await startGateways(1, { CONFIRMATIONS: "12", WATCHER_POLL_MS: "100", WATCH_TOKENS: tokenAddress });
+    await watcherStarted();
+    const [kept, lost] = [newAddress(), newAddress()];
+    const keptClient = await signedIn(g.ws, kept);
+    const lostClient = await signedIn(g.ws, lost);
+    await mint(kept, 1n);
+    await waitFor(() => transfersOf(keptClient).length === 1, 5_000, "seen (kept)");
+    const before = await anvil.snapshot(); // the block with kept's mint stays
+    await mint(lost, 2n);
+    await waitFor(() => transfersOf(lostClient).length === 1, 5_000, "seen (lost)");
+    await anvil.revert({ id: before }); // the block with lost's mint is gone
+    await anvil.mine({ blocks: 3 }); // far fewer than 12
+    await waitFor(() => transfersOf(lostClient).length === 2, 5_000, "removed (lost)");
+    expect(transfersOf(lostClient).map((m) => m.status)).toEqual(["seen", "removed"]);
+    await sleep(500);
+    expect(transfersOf(keptClient).map((m) => m.status)).toEqual(["seen"]); // not confirmed early
   });
 
   it("a re-org (anvil snapshot and revert) turns seen into removed", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FEED_LIMIT, applyEvent, closeReason, parseTransfer, type TransferEvent } from "./feed";
+import { FEED_LIMIT, applyEvent, closeReason, controlMessage, parseTransfer, type TransferEvent } from "./feed";
 
 const event = (over: Partial<TransferEvent> = {}): TransferEvent => ({
   type: "transfer",
@@ -102,6 +102,23 @@ describe("parseTransfer", () => {
 
   it("refuses binary data", () => {
     expect(parseTransfer(new ArrayBuffer(4))).toBeNull();
+  });
+});
+
+describe("controlMessage", () => {
+  it("names ready and resync (both make the page read the balances again)", () => {
+    expect(controlMessage(JSON.stringify({ type: "ready", address: "0x1", expiresAt: "x" }))).toBe("ready");
+    expect(controlMessage(JSON.stringify({ type: "resync" }))).toBe("resync");
+  });
+
+  it.each([
+    ["a transfer event", JSON.stringify(event())],
+    ["an unknown type", JSON.stringify({ type: "hello" })],
+    ["not JSON", "nope"],
+    ["JSON null", "null"],
+    ["binary data", new ArrayBuffer(4)],
+  ])("ignores %s", (_name, data) => {
+    expect(controlMessage(data)).toBeNull();
   });
 });
 

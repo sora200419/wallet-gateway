@@ -1,8 +1,9 @@
 // The gateway's /ws, through the Vite proxy. First message: {"type":"auth","token"}; the gateway answers
-// {"type":"ready"} or closes (4401 bad token, 4408 too slow). After that it only pushes transfer events.
+// {"type":"ready"} or closes (4401 bad token, 4408 too slow). After that it pushes transfer events, and
+// {"type":"resync"} when the gateway may have missed some.
 // On any other close it reconnects after a fixed 2 s while the session lasts.
 import { useEffect, useRef, useState } from "react";
-import { applyEvent, closeReason, parseTransfer, type FeedEntry } from "./feed";
+import { applyEvent, closeReason, controlMessage, parseTransfer, type FeedEntry } from "./feed";
 
 export type SocketState = { status: "connecting" | "ready" | "closed"; detail?: string };
 
@@ -33,14 +34,11 @@ export function useFeed(token: string | null, onUnauthorized: () => void, onActi
           callbacks.current.onActivity();
           return;
         }
-        try {
-          if (JSON.parse(String(message.data))?.type === "ready") {
-            setSocket({ status: "ready" });
-            callbacks.current.onActivity(); // pushes may have been missed while disconnected: re-read the snapshot
-          }
-        } catch {
-          // not JSON: ignored, as the gateway never sends that
-        }
+        const control = controlMessage(message.data);
+        if (control === "ready") setSocket({ status: "ready" });
+        // Pushes may have been missed (while this socket was disconnected, or while the gateway's own Redis
+        // subscription was): re-read the snapshot.
+        if (control) callbacks.current.onActivity();
       };
       ws.onclose = (event) => {
         if (stopped) return;

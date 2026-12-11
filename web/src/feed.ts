@@ -77,6 +77,20 @@ export function parseTransfer(data: unknown): TransferEvent | null {
   return msg as unknown as TransferEvent;
 }
 
+/**
+ * The gateway's other socket messages. "ready": signed in. "resync": the gateway lost its Redis subscription
+ * for a while, so transfer events may have been missed. Either way the page reads the balances again.
+ */
+export function controlMessage(data: unknown): "ready" | "resync" | null {
+  if (typeof data !== "string") return null;
+  try {
+    const type = JSON.parse(data)?.type;
+    return type === "ready" || type === "resync" ? type : null;
+  } catch {
+    return null; // not JSON: ignored, as the gateway never sends that
+  }
+}
+
 /** What a close code from the gateway's /ws means, for the status line. */
 export function closeReason(code: number): string {
   switch (code) {

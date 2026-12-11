@@ -102,7 +102,10 @@ export class Lifi {
     let res: Response;
     try {
       // The signal covers reading the body too: a server that sends headers and then stalls also times out.
-      res = await fetch(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
+      // redirect "manual": a 3xx is not followed. fetch would send our headers, the API key included, to
+      // whatever host it names (it strips only authorization and cookie headers), and that host may be
+      // plain http or internal. A 3xx then counts as an unexpected status below: 503, not tried again.
+      res = await fetch(url, { headers, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
     } catch (err) {
       console.error(`lifi quote (${which}):`, describeFetch(err));
       return { ok: false, retry: true, error: unavailable() };

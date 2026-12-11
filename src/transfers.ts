@@ -66,6 +66,8 @@ return 0
 export class TransferBus implements OnApplicationShutdown {
   private readonly subscriber: Redis;
   private readonly listeners = new Set<(event: TransferEvent) => void>();
+  private readonly resyncListeners = new Set<() => void>();
+  private subscribedBefore = false;
   private lastError = "";
 
   constructor(private readonly redis: RedisClient) {
@@ -81,12 +83,39 @@ export class TransferBus implements OnApplicationShutdown {
     // Attached here, not in a lifecycle hook: the first "ready" can come while Nest is still starting.
     this.subscriber.on("ready", () => {
       this.lastError = "";
-      this.subscriber.subscribe(TRANSFERS_CHANNEL).catch((err) => console.error("redis subscribe:", describe(err)));
+      this.subscriber
+        .subscribe(TRANSFERS_CHANNEL)
+        .then(() => this.subscribed())
+        .catch((err) => console.error("redis subscribe:", describe(err)));
     });
   }
 
   onTransfer(listener: (event: TransferEvent) => void): void {
     this.listeners.add(listener);
+  }
+
+  /** Called after every successful subscription, the first included: events may have been missed before it (see `subscribed`). */
+  onResync(listener: () => void): void {
+    this.resyncListeners.add(listener);
+  }
+
+  /**
+   * Until this subscription was in place, events published for this instance's sockets never reached it:
+   * Pub/Sub keeps nothing. That is true after a lost connection, and also for the first subscription when
+   * the instance started without Redis (sign-in on /ws needs none) or the first SUBSCRIBE failed. So every
+   * successful subscription tells the signed-in sockets to resync (at start-up there are none yet), once
+   * it is in place, so that what they read next already includes anything published after it.
+   */
+  private subscribed(): void {
+    if (this.subscribedBefore) console.error("redis subscriber: subscribed again after a lost connection; telling clients to resync");
+    this.subscribedBefore = true;
+    for (const listener of this.resyncListeners) {
+      try {
+        listener();
+      } catch (err) {
+        console.error("transfers resync listener:", describe(err));
+      }
+    }
   }
 
   /** True if this call published it, false if it had been published before. Throws if Redis fails. */

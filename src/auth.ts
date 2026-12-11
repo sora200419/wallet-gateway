@@ -115,9 +115,10 @@ export class AuthController {
   }
 
   /**
-   * Cheap checks first, then the signature, and the nonce last: a request that fails any check does not
-   * use up the nonce. The nonce is consumed with GETDEL, one Redis command, so two requests carrying the
-   * same signature cannot both find it (GET then DEL would let both read it before either deletes it).
+   * Cheap checks first, then whether we issued the nonce, then the signature, and the nonce is consumed
+   * last: a request that fails any check does not use up the nonce. The nonce is consumed with GETDEL, one
+   * Redis command, so two requests carrying the same signature cannot both find it (GET then DEL would let
+   * both read it before either deletes it).
    */
   private async check(message: string, signature: Hex): Promise<Check> {
     const siwe = parseSiweMessage(message); // {} when the text is not a SIWE message
@@ -134,6 +135,14 @@ export class AuthController {
     // Written as "not valid" so that an unparseable date (NaN, every comparison false) is refused too.
     if (siwe.expirationTime && !(now < siwe.expirationTime)) return refuse("expired");
     if (siwe.notBefore && !(now >= siwe.notBefore)) return refuse("not_yet_valid");
+
+    // Before the signature: a signature that does not recover locally makes viem ask the chain (an eth_call,
+    // with calldata the sender chooses, for ERC-6492), so a nonce we never issued or that is used up does not
+    // get that far. EXISTS does not use the nonce up; GETDEL below still decides, once, who gets it. A bad
+    // signature with a nonce we did issue still reaches the chain, and keeps the nonce (a refused attempt
+    // does not use it up), so one nonce can be tried again: only the per-IP sign-in limit bounds that.
+    const issued = await this.redis.redis.exists(nonceKey(siwe.nonce)).catch(unavailable("nonce check"));
+    if (issued === 0) return refuse("nonce_unknown_or_used");
 
     // mode "eoa": recover the signer locally first (an ordinary wallet; no RPC call). Only if that does
     // not match does viem ask the chain (ERC-1271 / ERC-6492, for smart-contract wallets).

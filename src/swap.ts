@@ -236,9 +236,9 @@ export class SwapController {
     }
     const row = rows[0];
     if (!row) throw notFound;
-    if (this.clock.now().getTime() >= row.valid_until.getTime()) {
-      throw new AppError(410, "QUOTE_EXPIRED", "This quote has expired; ask for a new one");
-    }
+    const expired = () => this.clock.now().getTime() >= row.valid_until.getTime();
+    const quoteExpired = () => new AppError(410, "QUOTE_EXPIRED", "This quote has expired; ask for a new one");
+    if (expired()) throw quoteExpired();
 
     const fromToken = getAddress(row.from_token);
     const fromAmount = BigInt(row.from_amount);
@@ -281,6 +281,9 @@ export class SwapController {
       console.error(`swap simulation refused quote ${id}: ${result.reason}`);
       throw new AppError(422, "SIMULATION_FAILED", `Simulation refused this swap: ${result.reason}`);
     }
+    // Checked again: the simulation may wait in the queue and run for up to 30 s, and the swap calldata has
+    // no on-chain deadline, so a quote that expired meanwhile is not handed out to be signed.
+    if (expired()) throw quoteExpired();
     return {
       quoteId: id,
       validUntil: row.valid_until.toISOString(),

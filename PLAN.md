@@ -56,9 +56,20 @@
 - [x] `web/`: typecheck, 67 tests, build; the built bundle has no test wallet or Mine button
 - [x] Review rounds 1 and 2 of the web demo: re-org feed state per (transfer, block), built swaps checked against the quote, expiry checked before every transaction, session-drop rules tested; round 3: PASS, then the account checked before every transaction too; every new guard removed once and caught by a named test (20 of 20)
 - [x] Run by hand in the browser (anvil test account #0): sign in, send → seen → mine → confirmed, quote, build (approve + swap + simulation), sign and send both, balances updated, expired quote → QUOTE_EXPIRED
-- [ ] Combined review of modules A–C (one reviewer, report only); `harness-review` of the web demo
-- [ ] Commit and push (waiting for the user's go-ahead)
+- [x] Combined review of modules A–C and the web demo (four reviewers, report only, 2026-12-11; findings handled in the slice below)
+- [x] Commit and push (a947d37, CI run 48599159205)
 - [ ] The user runs it with MetaMask
+
+## Slice R: fixes from the review of 2026-12-11
+- [x] LI.FI redirects not followed (the API key header would go along); quote expiry checked again after the simulation
+- [x] Sign-in: a nonce we never issued is refused before the signature check (a bad signature makes viem call the chain); IPv6 counted by its /64, `::ffff:a.b.c.d` as IPv4
+- [x] Realtime: `{"type":"resync"}` to signed-in sockets after every successful subscription (also the first, for an instance that started without Redis); after a re-org, pending transfers whose block was replaced are `removed` at once
+- [x] Web: `resync` re-reads the balances like `ready` (not tested: only the message parser is); a stopped send drops the build and Build is disabled while an outcome is unknown (not tested: App.tsx has no tests)
+- [x] Mutation check (`tools/mutate.js P`): 10 of 10 caught, every file restored with a matching hash; web `controlMessage` caught by hand the same way. `mutate.js --check` (new): all 197 entries match the source once; B28, C01, C73 re-pointed at the changed code and B43 made unique, each caught
+- [x] `pnpm typecheck`, `pnpm test` (190 passed), `pnpm build`; `web/`: typecheck, 73 tests, build (no test wallet or Mine button in the bundle)
+- [x] `harness-review`: round 1 CHANGES_REQUIRED (R1 README claimed an untested re-read; R2 no resync after the first subscription; R3 the nonce check overclaimed; R4 three stale mutation entries; R5 SECURITY.md not updated), all handled; round 2 PASS, raising N1 (two comments still stating the old resync rule; fixed) and N2 (the shared counter for other mapped-address forms; documented)
+- [ ] Commit and push (waiting for the user's go-ahead), CI green
+- Not done, on purpose: stateless simulation (`eth_simulateV1`), Redis Streams, Nest feature modules (see `docs/NEXT_STEPS.md`)
 
 ## Verification gate
 - [ ] Typecheck

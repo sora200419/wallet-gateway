@@ -1,6 +1,7 @@
 import { CanActivate, ExecutionContext, Injectable, SetMetadata } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import type { Request, Response } from "express";
+import { isIPv6 } from "node:net";
 
 import type { Account } from "./auth";
 import { describe, within } from "./common";
@@ -31,6 +32,25 @@ export const HEALTH_LIMIT: Limit = { bucket: "health", limit: 60, windowMs: 60_0
  * account must not be able to use it up; and each swap build runs a simulation.
  */
 export const SWAP_LIMIT: Limit = { bucket: "swap", limit: 20, windowMs: 60_000, by: "address", failOpen: false };
+
+/**
+ * What an IP limit counts by. IPv6: the /64 network, because one home or phone line is usually given a
+ * whole /64 and can pick a new address in it for every request. An IPv4 address written as IPv6
+ * (::ffff:a.b.c.d, as a dual-stack socket reports it) counts as that IPv4 address.
+ */
+export function ipBucket(ip: string): string {
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
+  if (mapped) return mapped[1];
+  const addr = ip.split("%")[0]; // drop a zone id (fe80::1%eth0)
+  if (!isIPv6(addr)) return ip;
+  const [head, tail] = addr.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  // An embedded IPv4 tail (::1.2.3.4) is two groups; it is never in the first four.
+  const groups = (parts: string[]) => parts.reduce((n, p) => n + (p.includes(".") ? 2 : 1), 0);
+  const full = tail === undefined ? left : [...left, ...Array(8 - groups(left) - groups(right)).fill("0"), ...right];
+  return `${full.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":")}::/64`;
+}
 
 const LIMIT = Symbol("rate limit");
 export const RateLimit = (limit: Limit) => SetMetadata(LIMIT, limit);
@@ -64,7 +84,8 @@ export class RateLimitGuard implements CanActivate {
     const req = context.switchToHttp().getRequest<Request & { account?: Account }>();
     // req.ip follows Express's "trust proxy" setting (TRUST_PROXY_HOPS): with 0 hops it is the socket
     // address and X-Forwarded-For is ignored, because a client can write anything there.
-    const who = limit.by === "ip" ? (req.ip ?? req.socket.remoteAddress) : req.account?.address;
+    const ip = req.ip ?? req.socket.remoteAddress;
+    const who = limit.by === "ip" ? ip && ipBucket(ip) : req.account?.address;
     if (!who) throw new Error(`rate limit by ${limit.by}: nothing to count by`);
 
     let count: number;

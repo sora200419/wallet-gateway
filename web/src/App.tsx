@@ -353,6 +353,9 @@ function SwapPanel({ session, demo, onUnauthorized }: { session: Session; demo: 
       if (hash && err instanceof WaitForTransactionReceiptTimeoutError) setUnknown(outcomeUnknown(hash));
       else if (err instanceof SendStopped) setError(err.message);
       else setError(firstLine(err));
+      // Any stop needs a new build: this one may be half sent (the approve mined, the swap not), and sending
+      // it again would start with the approve. A new build reads the allowance again and simulates again.
+      setBuilt(null);
     } finally {
       setBusy(false);
     }
@@ -400,7 +403,7 @@ function SwapPanel({ session, demo, onUnauthorized }: { session: Session; demo: 
           </p>
           <p className={secondsLeft === 0 ? "error" : "muted"}>{secondsLeft > 0 ? `Valid for ${secondsLeft} s` : "Expired: ask for a new quote."}</p>
           {!built && (
-            <button onClick={build} disabled={busy}>
+            <button onClick={build} disabled={busy || !!unknown}>
               Build transactions (checks + simulation)
             </button>
           )}

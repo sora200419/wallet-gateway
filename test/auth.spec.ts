@@ -13,6 +13,7 @@ import { CLOCK } from "../src/common";
 import { loadConfig } from "../src/config";
 import { Database } from "../src/database";
 import { JWT_AUDIENCE, JWT_ISSUER, signJwt } from "../src/jwt";
+import { ipBucket } from "../src/rate-limit";
 import { startProxy, TcpProxy } from "./tcp-proxy";
 
 const SECRET = "test-only-secret-at-least-32-characters-long";
@@ -245,6 +246,21 @@ describe("sign-in with Ethereum", () => {
     expect(res.status).toBe(200);
     expect(Date.now() - started).toBeLessThan(2_000); // not the ~10 s an RPC call would take to give up
   });
+
+  it("a nonce we never issued is refused before the signature check: its bad signature never reaches the RPC", async () => {
+    const rpc = await startProxy(58546);
+    proxies = [rpc];
+    const server = await start({ RPC_URL: `http://127.0.0.1:${rpc.port}` });
+    rpc.blackhole(); // a call to the RPC would hang until the 12 s signature-check limit, then 503
+    const victim = newAccount();
+    const message = siweMessage(victim, "abcdef0123456789abcdef0123456789");
+    // Signed by another key: it does not recover to the victim, which is when viem would ask the chain.
+    const started = Date.now();
+    const res = await verify(server, { message, signature: await newAccount().signMessage({ message }) });
+    expect(res.status).toBe(401);
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect((await auditRows(victim.address)).map((r) => r.reason)).toEqual(["nonce_unknown_or_used"]);
+  });
 });
 
 describe("JWT", () => {
@@ -339,6 +355,33 @@ describe("rate limits", () => {
     }
     expect((await request(server).get("/auth/nonce").set("x-forwarded-for", "198.51.100.99, 203.0.113.7")).status).toBe(429);
     expect((await request(server).get("/auth/nonce").set("x-forwarded-for", "198.51.100.99, 203.0.113.8")).status).toBe(200);
+  });
+
+  it("counts an IPv6 client by its /64: new addresses in the same network share one counter", async () => {
+    const server = await start({ TRUST_PROXY_HOPS: "1" });
+    const from = (ip: string) => request(server).get("/auth/nonce").set("x-forwarded-for", ip);
+    for (let i = 1; i <= 20; i++) expect((await from(`2001:db8:1:2::${i.toString(16)}`)).status).toBe(200);
+    expect((await from("2001:db8:1:2:ffff:ffff:ffff:ffff")).status).toBe(429);
+    expect((await from("2001:0DB8:0001:0002:0:0:0:abc")).status).toBe(429); // the same /64, written in full
+    expect((await from("2001:db8:1:3::1")).status).toBe(200); // the next /64
+  });
+
+  it("counts ::ffff:a.b.c.d (IPv4 through a dual-stack socket) as the IPv4 address", async () => {
+    const server = await start({ TRUST_PROXY_HOPS: "1" });
+    const from = (ip: string) => request(server).get("/auth/nonce").set("x-forwarded-for", ip);
+    for (let i = 0; i < 10; i++) expect((await from("203.0.113.7")).status).toBe(200);
+    for (let i = 0; i < 10; i++) expect((await from("::ffff:203.0.113.7")).status).toBe(200);
+    expect((await from("203.0.113.7")).status).toBe(429);
+  });
+
+  it("ipBucket: the forms an IPv6 address can take", () => {
+    expect(ipBucket("2001:db8:1:2:3:4:5:6")).toBe("2001:db8:1:2::/64");
+    expect(ipBucket("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(ipBucket("::1")).toBe("0:0:0:0::/64");
+    expect(ipBucket("fe80::1%eth0")).toBe("fe80:0:0:0::/64");
+    expect(ipBucket("64:ff9b::192.0.2.1")).toBe("64:ff9b:0:0::/64");
+    expect(ipBucket("::FFFF:198.51.100.4")).toBe("198.51.100.4");
+    expect(ipBucket("198.51.100.4")).toBe("198.51.100.4");
   });
 
   it("limits /auth/me to 60 a minute per address, not per IP", async () => {

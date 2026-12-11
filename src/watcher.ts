@@ -190,7 +190,10 @@ export class TransferWatcher implements OnApplicationBootstrap, BeforeApplicatio
       await this.saveCursor(cursor);
     }
 
-    await this.settle(head);
+    // After a re-org every pending transfer is checked now, before the re-scan: the client hears "removed"
+    // for the old block before "seen" for the new one, not CONFIRMATIONS blocks later. (If this round dies
+    // here, the cursor already moved back, so the next round settles them at the usual depth instead.)
+    await this.settle(head, state === "different");
 
     if (head <= cursor.number) return;
     const to = head < cursor.number + MAX_BLOCK_RANGE ? head : cursor.number + MAX_BLOCK_RANGE;
@@ -207,8 +210,12 @@ export class TransferWatcher implements OnApplicationBootstrap, BeforeApplicatio
     await this.saveCursor({ number: to, hash: toHash });
   }
 
-  /** Publishes "confirmed" or "removed" for each pending transfer that is CONFIRMATIONS blocks deep. */
-  private async settle(head: bigint): Promise<void> {
+  /**
+   * Publishes "confirmed" or "removed" for each pending transfer that is CONFIRMATIONS blocks deep. After a
+   * re-org (`reorg`), a shallower one whose block was replaced is "removed" at once; one whose block is
+   * still there stays pending until it is deep enough.
+   */
+  private async settle(head: bigint, reorg: boolean): Promise<void> {
     const pending = await this.redis.redis.hgetall(PENDING_KEY);
     for (const [field, text] of Object.entries(pending)) {
       const parsed = TransferEventSchema.safeParse(parseJson(text));
@@ -218,9 +225,11 @@ export class TransferWatcher implements OnApplicationBootstrap, BeforeApplicatio
         continue;
       }
       const seen = parsed.data;
-      if (head - BigInt(seen.blockNumber) < BigInt(this.config.confirmations)) continue;
+      const deep = head - BigInt(seen.blockNumber) >= BigInt(this.config.confirmations);
+      if (!deep && !reorg) continue;
       const state = await this.compare(BigInt(seen.blockNumber), seen.blockHash as Hex);
       if (state === "unknown") continue;
+      if (state === "same" && !deep) continue; // still on the chain, not yet deep enough to confirm
       await this.bus.publishOnce({ ...seen, status: state === "same" ? "confirmed" : "removed" });
       await this.redis.redis.hdel(PENDING_KEY, field);
     }

@@ -537,6 +537,22 @@ describe("POST /swap/quotes", () => {
     expect(logged).not.toContain(API_KEY);
   });
 
+  it("a redirect from LI.FI is not followed (the API key would go to the other host): 503, not tried again", async () => {
+    const errors = jest.spyOn(console, "error").mockImplementation(() => {});
+    const elsewhere = await startLifiStub(good);
+    try {
+      stub.reset(() => ({ status: 302, headers: { location: `${elsewhere.url}/v1/quote` } }));
+      const server = await start();
+      const res = await askQuote(server, await newUser());
+      expect(res.status).toBe(503);
+      expect(stub.calls).toHaveLength(1);
+      expect(elsewhere.calls).toHaveLength(0);
+      expect(errors.mock.calls.map((args) => args.join(" ")).join("\n")).toContain("lifi quote: HTTP 302");
+    } finally {
+      await elsewhere.close();
+    }
+  });
+
   // Through the HTTP route the swap rate limit already refuses without Redis, before the cooldown is read;
   // so these call Lifi directly, with a Redis whose commands fail.
   describe("the LI.FI cooldown when Redis fails", () => {
@@ -769,6 +785,26 @@ describe("POST /swap/quotes/:id/transactions", () => {
     const res = await build(server, user, q.id);
     expect(res.status).toBe(410);
     expect(res.body.error).toEqual({ code: "QUOTE_EXPIRED", message: "This quote has expired; ask for a new one" });
+  });
+
+  it("a quote that expires while its simulation runs is refused with 410 afterwards, and the chain is left as it was", async () => {
+    const simProxy = await proxy(RPC_PORT);
+    const server = await start({ SIM_RPC_URL: `http://127.0.0.1:${simProxy.port}` });
+    const user = await newUser();
+    const q = await quoted(server, user);
+    const before = await stateOf(user);
+    now = new Date(new Date(q.validUntil).getTime() - 1);
+    // Slow the simulation node, and move the clock past the expiry once the simulated approve is mined.
+    simProxy.delay(100);
+    const pending = build(server, user, q.id).then((r) => r); // `then` sends it now
+    const deadline = Date.now() + 10_000;
+    while ((await anvil.getTransactionCount({ address: user })) === before.nonce && Date.now() < deadline) await sleep(5);
+    expect(Date.now()).toBeLessThan(deadline);
+    now = new Date(q.validUntil);
+    const res = await pending;
+    expect(res.status).toBe(410);
+    expect(res.body.error.code).toBe("QUOTE_EXPIRED");
+    expect(await stateOf(user)).toEqual(before);
   });
 
   it("another account's quote, an unknown id and a malformed id are all 404", async () => {

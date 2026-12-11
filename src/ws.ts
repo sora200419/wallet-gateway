@@ -46,6 +46,8 @@ interface Conn {
  * A heartbeat pings every WS_HEARTBEAT_MS and drops a socket that did not answer the previous ping
  * (a phone that went offline leaves a connection the server would otherwise keep for hours).
  * Transfer events from Redis Pub/Sub go to the sockets of the sender and the recipient on this instance.
+ * After every successful Redis subscription of this instance (after a lost connection, or the first one when it
+ * started without Redis), signed-in sockets get {"type":"resync"}.
  */
 @Injectable()
 export class WsGateway implements OnApplicationBootstrap, BeforeApplicationShutdown {
@@ -69,6 +71,7 @@ export class WsGateway implements OnApplicationBootstrap, BeforeApplicationShutd
     this.server = this.adapterHost.httpAdapter.getHttpServer() as Server;
     this.server.on("upgrade", this.onUpgrade);
     this.bus.onTransfer((event) => this.deliver(event));
+    this.bus.onResync(() => this.resync());
     this.heartbeat = setInterval(() => this.beat(), this.config.wsHeartbeatMs);
   }
 
@@ -165,6 +168,16 @@ export class WsGateway implements OnApplicationBootstrap, BeforeApplicationShutd
     const text = JSON.stringify(event);
     const targets = new Set([...(this.byAddress.get(event.from.toLowerCase()) ?? []), ...(this.byAddress.get(event.to.toLowerCase()) ?? [])]);
     for (const ws of targets) if (ws.readyState === WebSocket.OPEN) ws.send(text);
+  }
+
+  /**
+   * This instance has just subscribed: before that (a lost connection, or a start without Redis) events for its
+   * sockets may have been missed.
+   * Each signed-in socket gets {"type":"resync"}: read the balances again, as after "ready".
+   */
+  private resync(): void {
+    const text = JSON.stringify({ type: "resync" });
+    for (const [ws, conn] of this.conns) if (conn.address && ws.readyState === WebSocket.OPEN) ws.send(text);
   }
 
   /** Runs before Nest closes the HTTP server: says goodbye (1001), waits up to 1 s, then cuts the rest. */
